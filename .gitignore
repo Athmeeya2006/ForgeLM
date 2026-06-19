@@ -1,0 +1,53 @@
+# -------------------------------------------------------------------------
+# AI / agent operating files - internal scaffolding, not part of the shipped
+# project. (README.md + BENCHMARKS.md are the human-facing docs and ARE tracked.)
+# -------------------------------------------------------------------------
+CLAUDE.md
+PROGRESS.md
+.claude/
+.cursor/
+.aider*
+.continue/
+
+# -- Python --
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+env/
+*.egg-info/
+.ipynb_checkpoints/
+
+# -- Training artifacts / checkpoints / logs --
+/ckpt/
+/ckpt_draft/
+*.pt
+*.ckpt
+*.log
+
+# -- Datasets (regenerate: `python tools/gen_sample.py`; or download TinyStories) --
+/data/
+
+# -- Exported weights / generated binaries --
+/weights/
+*.bin
+*.gguf
+
+# -- Generated golden parity reference (rebuilt by train/reference.py) --
+/tests/golden_*.bin
+/tests/golden_*.json
+
+# -- C++ build --
+/build/
+*.o
+*.obj
+*.so
+*.a
+compile_commands.json
+
+# -- Editor / OS --
+.vscode/
+.idea/
+.DS_Store
+*.swp
+*~

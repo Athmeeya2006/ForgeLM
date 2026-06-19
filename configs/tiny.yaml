@@ -1,0 +1,43 @@
+# Tiny config - fast iteration / pipeline validation (byte-level).
+# For a real, coherent model: bump n_layer/n_embd/block_size, point --data at
+# TinyStories, and raise max_iters (ideally on a GPU).
+
+# --- model ---
+vocab_size: 256        # byte-level (overridden by tokenizer.vocab_size)
+n_layer: 4
+n_head: 4
+n_embd: 128
+block_size: 256
+ffn_hidden: 0          # 0 -> 4 * n_embd
+dropout: 0.0
+ln_eps: 1.0e-5
+bias: true
+
+# --- data ---
+tokenizer: byte
+data: data/sample.txt
+val_split: 0.1
+
+# --- optim ---
+batch_size: 32
+learning_rate: 1.0e-3
+max_iters: 3000
+warmup_iters: 100
+lr_decay: true
+min_lr: 1.0e-4
+weight_decay: 0.1
+grad_clip: 1.0
+beta1: 0.9
+beta2: 0.95
+
+# --- eval / logging ---
+eval_interval: 250
+eval_iters: 50
+log_interval: 100
+sample_interval: 1000
+sample_tokens: 200
+
+# --- system ---
+seed: 1337
+device: cpu
+out_dir: ckpt

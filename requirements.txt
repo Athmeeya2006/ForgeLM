@@ -1,0 +1,6 @@
+# Training side (Phase 1). CPU PyTorch is enough; a GPU just trains faster.
+# Install CPU-only torch with:
+#   pip install torch --index-url https://download.pytorch.org/whl/cpu
+torch>=2.2
+numpy>=1.24
+pyyaml>=6.0
