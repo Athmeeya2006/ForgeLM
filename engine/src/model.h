@@ -1,5 +1,7 @@
-// Model: mmap a WEIGHT_FORMAT v1 `model.bin`, expose config + weight pointers,
-// and run a naive (no-cache) forward pass. Phase 2 baseline. All math is ours.
+// Model: mmap a WEIGHT_FORMAT v2 `model.bin` (Llama-style: RoPE + RMSNorm +
+// SwiGLU, no biases, tied embeddings), expose config + weight pointers, and
+// run the forward pass on four paths: naive, KV-cached, batched, paged.
+// All math is ours.
 #pragma once
 #include <cstdint>
 #include <string>
@@ -18,29 +20,25 @@ struct ModelConfig {
     int32_t block_size = 0;
     int32_t ffn_hidden = 0;
     int32_t tie_embeddings = 1;
-    float ln_eps = 1e-5f;
+    float rms_eps = 1e-5f;
+    float rope_theta = 10000.0f;
     int head_dim() const { return n_embd / n_head; }
 };
 
-// Pointers into the mmap'd file for one transformer block.
+// Pointers into the mmap'd file for one transformer block (v2 order).
 struct LayerWeights {
-    const float* ln_1_w;     // [C]
-    const float* ln_1_b;     // [C]
-    const float* c_attn_w;   // [3C, C]
-    const float* c_attn_b;   // [3C]
-    const float* c_proj_w;   // [C, C]
-    const float* c_proj_b;   // [C]
-    const float* ln_2_w;     // [C]
-    const float* ln_2_b;     // [C]
-    const float* fc_w;       // [H, C]
-    const float* fc_b;       // [H]
-    const float* mlp_proj_w; // [C, H]
-    const float* mlp_proj_b; // [C]
+    const float* rms_1_w;   // [C]
+    const float* c_attn_w;  // [3C, C]  fused QKV
+    const float* c_proj_w;  // [C, C]
+    const float* rms_2_w;   // [C]
+    const float* w_gate;    // [H, C]   SwiGLU gate
+    const float* w_up;      // [H, C]   SwiGLU up
+    const float* w_down;    // [C, H]   SwiGLU down
 };
 
-// Per-layer key/value cache (Phase 3). Stores the full C-dim k and v for every
-// past position, so a decode step computes q for one token and attends to the
-// cached history instead of recomputing it. Layout: [n_layer, block_size, C].
+// Per-layer key/value cache (Phase 3). k rows are stored POST-rope (the
+// rotation depends only on the key's own position, so cached keys stay
+// valid). Layout: [n_layer, block_size, C].
 struct KVCache {
     int n_layer, block_size, n_embd;
     int pos = 0;                 // number of positions currently cached
@@ -69,8 +67,7 @@ public:
 
     // Cached forward (Phase 3): process ONE token at position cache.pos, append
     // its k/v to the cache, attend to positions [0, cache.pos], advance pos.
-    // Returns logits for this position [vocab]. Mathematically identical to the
-    // naive path (causal => cached k/v equal recomputed k/v bit-for-bit).
+    // Returns logits for this position [vocab].
     std::vector<float> forward_one(int token, KVCache& cache) const;
 
     // Batched cached forward (Phase 6 verify / efficient prefill): process K
@@ -82,19 +79,15 @@ public:
     static void truncate(KVCache& cache, int new_pos) { cache.pos = new_pos; }
 
     // --- Phase 7: paged KV-cache paths (PagedAttention-style) ---
-    // Prefill a prompt into a sequence's paged blocks; returns last-pos logits [V].
     std::vector<float> paged_prefill(const std::vector<int>& tokens,
                                      PagedSequence& seq, PagedKVPool& pool) const;
-    // One batched decode step across N active sequences: writes each cur token's
-    // k/v at its own position, per-sequence paged attention, batched dense layers.
-    // Returns logits row-major [N, vocab]; advances each seq.len by 1.
     std::vector<float> paged_decode_step(const std::vector<PagedSequence*>& seqs,
                                          const std::vector<int>& cur,
                                          PagedKVPool& pool) const;
 
-    // Phase 4: quantize all dense weight matrices (the four per-layer linears +
-    // the tied wte/lm_head) to grouped int4. forward/forward_one then dequant on
-    // the fly. Lossy. `group` must divide each `in` dim and be even.
+    // Phase 4: quantize all dense weight matrices (the five per-layer linears +
+    // the tied wte/lm_head) to grouped int4. forward paths then dequant on the
+    // fly. Lossy. `group` must divide each `in` dim and be even.
     void quantize(int group = 64);
     bool is_quantized() const { return quantized_; }
     size_t quant_weight_bytes() const { return quant_bytes_; }   // int4 footprint
@@ -103,13 +96,15 @@ public:
 private:
     ModelConfig cfg_;
     const float* wte_ = nullptr;   // [V, C]  (tied lm_head)
-    const float* wpe_ = nullptr;   // [T, C]
     std::vector<LayerWeights> layers_;
-    const float* ln_f_w_ = nullptr;
-    const float* ln_f_b_ = nullptr;
+    const float* rms_f_w_ = nullptr;
+
+    // RoPE tables [block_size, head_dim/2], built at load (float32 math,
+    // mirrors train/model.py rope_tables()).
+    std::vector<float> rope_cos_, rope_sin_;
 
     // Phase 4 quantized weights (populated by quantize()).
-    struct QuantLayer { QuantMatrix c_attn, c_proj, fc, mlp_proj; };
+    struct QuantLayer { QuantMatrix c_attn, c_proj, w_gate, w_up, w_down; };
     bool quantized_ = false;
     QuantMatrix q_wte_;
     std::vector<QuantLayer> qlayers_;
@@ -120,6 +115,8 @@ private:
              const float* b, int rows, int in, int out) const;
     // write embedding row for `token` into dst[n_embd] (float or dequantized).
     void embed(float* dst, int token) const;
+    // rotate q (qkv[0..C)) and k (qkv[C..2C)) in place for a token at `pos`.
+    void rope_qk(float* qkv, int pos) const;
 
     void* map_ = nullptr;
     size_t map_size_ = 0;

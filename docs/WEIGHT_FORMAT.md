@@ -1,98 +1,114 @@
-# WEIGHT_FORMAT.md - `model.bin` binary spec (v1)
+# WEIGHT_FORMAT.md - binary specs (v2)
 
-This is the **contract** between the Python exporter (`train/export.py`) and the
-C++ loader (Phase 2, `engine/src/model.cpp`). If you change anything here,
-change both sides **in the same commit** and bump the version.
+Contracts between the Python side (`train/export.py`, `train/tokenizer.py`)
+and the C++ loaders (`engine/src/model.cpp`, `engine/src/tokenizer.cpp`).
+If you change anything here, change both sides **in the same commit** and bump
+the version. v1 (GPT-2-style: learned positions, LayerNorm, GELU, biases) is
+retired; see git history for its spec.
 
-The file is: a fixed-size **header**, followed by **raw tensor data** in a
-**documented fixed order**. There is no per-tensor table - offsets are derived
-from the config (the same computation on both sides). The exporter asserts that
-the bytes it writes equal the bytes the order implies; the loader asserts the
-file size equals the implied size. This is the drift trip-wire.
+There are two artifacts:
 
-All multi-byte values are **little-endian** (x86). All tensor data is
-**float32**, **row-major**, **contiguous**, exactly as `nn.Linear`/`nn.Embedding`
+| File            | Magic  | Written by           | Read by                  |
+|-----------------|--------|----------------------|--------------------------|
+| `model.bin`     | `FLM2` | `train/export.py`    | `engine/src/model.cpp`   |
+| `tokenizer.bin` | `FLT1` | `train/tokenizer.py` | `engine/src/tokenizer.cpp` |
+
+All multi-byte values are **little-endian**. All model tensor data is
+**float32**, row-major, contiguous, exactly as `nn.Linear`/`nn.Embedding`
 store it in PyTorch.
 
-## Header (256 bytes, zero-padded)
+---
 
-| Offset | Type      | Field            | Meaning                                            |
-|-------:|-----------|------------------|----------------------------------------------------|
-|   0    | char[4]   | `magic`          | `'F','L','M','1'` (0x464C4D31 as bytes)            |
-|   4    | int32     | `version`        | `1`                                                |
-|   8    | int32     | `vocab_size`     | token vocabulary size (256 for byte-level)         |
-|  12    | int32     | `n_layer`        | number of transformer blocks                       |
-|  16    | int32     | `n_head`         | attention heads (must divide `n_embd`)             |
-|  20    | int32     | `n_embd`         | embedding / model dim                              |
-|  24    | int32     | `block_size`     | max context length (positions in `wpe`)            |
-|  28    | int32     | `ffn_hidden`     | MLP hidden dim (typically `4 * n_embd`)            |
-|  32    | int32     | `tie_embeddings` | `1` if lm_head shares `wte` (we always tie -> 1)    |
-|  36    | float32   | `ln_eps`         | LayerNorm epsilon (we use `1e-5`)                  |
-|  40    | byte[216] | `_pad`           | zeros; reserved. Total header = 256 bytes.         |
+## `model.bin` (FLM2)
 
-Header is padded to 256 bytes so tensor data starts 64-byte aligned relative to
-a page-aligned `mmap` base (256 % 64 == 0). Loaders should still use unaligned
-SIMD loads (`_mm256_loadu_ps`) to be safe.
+Architecture: decoder-only, Llama-style. **RoPE** positions (no learned wpe),
+**RMSNorm** (no bias), **SwiGLU** MLP, no biases anywhere, embeddings tied to
+`lm_head`.
 
-## Tensor data - fixed order
+### Header (256 bytes, zero-padded)
 
-Let `C = n_embd`, `H = ffn_hidden`, `V = vocab_size`, `L = n_layer`,
-`T = block_size`. PyTorch `nn.Linear(in, out)` weight has shape `[out, in]`
-row-major, and computes `y = x @ W^T + b`. We store the weight exactly as
-`[out, in]` so each output row is a contiguous dot-product over the input - the
-natural layout for our matmul kernels.
+| Offset | Type      | Field            | Meaning                                   |
+|-------:|-----------|------------------|-------------------------------------------|
+|   0    | char[4]   | `magic`          | `'F','L','M','2'`                          |
+|   4    | int32     | `version`        | `2`                                        |
+|   8    | int32     | `vocab_size`     | token vocabulary size (incl. specials)     |
+|  12    | int32     | `n_layer`        | transformer blocks                         |
+|  16    | int32     | `n_head`         | attention heads (divides `n_embd`)         |
+|  20    | int32     | `n_embd`         | model dim `C`                              |
+|  24    | int32     | `block_size`     | max context (rope table length)            |
+|  28    | int32     | `ffn_hidden`     | SwiGLU hidden dim `H`                      |
+|  32    | int32     | `tie_embeddings` | always `1`                                 |
+|  36    | float32   | `rms_eps`        | RMSNorm epsilon (`1e-5`)                   |
+|  40    | float32   | `rope_theta`     | RoPE base (`10000.0`)                      |
+|  44    | byte[212] | `_pad`           | zeros. Total header = 256 bytes.           |
 
-Tensors are written **in this exact order**:
+### Tensor data - fixed order
+
+`C = n_embd`, `H = ffn_hidden`, `V = vocab_size`, `L = n_layer`.
+`nn.Linear(in, out)` weight is `[out, in]` row-major; `y = x @ W^T` (no bias).
 
 ```
-wte            [V, C]      token embedding            (nn.Embedding.weight)
-wpe            [T, C]      positional embedding        (nn.Embedding.weight)
+wte            [V, C]      token embedding (tied lm_head)
 
 for layer in 0..L-1:
-    ln_1.weight   [C]
-    ln_1.bias     [C]
-    attn.c_attn.weight  [3C, C]   fused QKV projection   (out=3C, in=C)
-    attn.c_attn.bias    [3C]
-    attn.c_proj.weight  [C, C]    attention output proj  (out=C, in=C)
-    attn.c_proj.bias    [C]
-    ln_2.weight   [C]
-    ln_2.bias     [C]
-    mlp.c_fc.weight     [H, C]    MLP up projection      (out=H, in=C)
-    mlp.c_fc.bias       [H]
-    mlp.c_proj.weight   [C, H]    MLP down projection    (out=C, in=H)
-    mlp.c_proj.bias     [C]
+    rms_1.weight        [C]
+    attn.c_attn.weight  [3C, C]   fused QKV projection
+    attn.c_proj.weight  [C, C]    attention output proj
+    rms_2.weight        [C]
+    mlp.w_gate.weight   [H, C]    SwiGLU gate
+    mlp.w_up.weight     [H, C]    SwiGLU up
+    mlp.w_down.weight   [C, H]    SwiGLU down
 
-ln_f.weight    [C]        final LayerNorm
-ln_f.bias      [C]
+rms_f.weight   [C]        final RMSNorm
 ```
 
-`lm_head` is **tied** to `wte` (`tie_embeddings == 1`): logits = `x @ wte^T`.
-No separate lm_head tensor is stored.
+Total float count: `V*C + L*(C + 3C*C + C*C + C + H*C + H*C + C*H) + C`.
+Exporter asserts bytes written match; loader asserts file size matches
+(the drift trip-wire).
 
-Total float count:
-`V*C + T*C + L*(2C + 3C*C + 3C + C*C + C + 2C + H*C + H + C*H + C) + 2C`.
-The exporter computes this and asserts it matches bytes written / 4.
+### Architecture conventions (must match in C++)
 
-## Architecture conventions (must match in C++)
+- **RMSNorm**: `y = x * rsqrt(mean(x^2) + rms_eps) * weight`. Biased mean over
+  the `C` channels, per token. No mean subtraction, no bias.
+- **RoPE** (half-split / rotate-half form): `hd = C / n_head`, `half = hd/2`.
+  Tables, computed in float32 at load:
+  `inv_freq[i] = rope_theta^(-2i/hd)` for `i in [0, half)`;
+  `cos[p][i] = cos(p * inv_freq[i])`, `sin[p][i] = sin(p * inv_freq[i])`.
+  Applied to **q and k only**, per head, at that token's absolute position `p`:
+  ```
+  out[i]        = x[i]      * cos[p][i] - x[i+half] * sin[p][i]
+  out[i+half]   = x[i+half] * cos[p][i] + x[i]      * sin[p][i]
+  ```
+  Cached k is stored **post-rope** (rotation depends only on k's own position).
+- **Attention**: causal multi-head. Scores `= q.k / sqrt(hd)` (post-rope),
+  mask positions `> t` to `-inf`, softmax over keys, weighted sum of v.
+- **SwiGLU**: `y = w_down( silu(w_gate(x)) * w_up(x) )`,
+  `silu(x) = x * sigmoid(x) = x / (1 + e^(-x))` - exact, not approximated.
+- **Block**: pre-norm residual: `x += attn(rms_1(x)); x += mlp(rms_2(x))`.
+- **Positions**: RoPE only. `h = wte[token]` (no positional embedding added).
+- Final logits: `rms_f(x) @ wte^T` (weight tying).
+- No dropout at inference.
 
-- **LayerNorm**: `y = (x - mean) / sqrt(var + ln_eps) * weight + bias`, where
-  `var` is the **biased** variance (divide by `C`, not `C-1`), computed per
-  token over the `C` channels. `ln_eps` from the header.
-- **Attention**: causal, multi-head. `head_dim = C / n_head`. Split the fused
-  QKV output into Q,K,V each `[T, C]`, reshape to `[n_head, T, head_dim]`.
-  Scores = `Q*K^T / sqrt(head_dim)`, causal mask (positions `> t` set to `-inf`),
-  softmax over keys, then `* V`. Concat heads -> `c_proj`.
-- **GELU**: the **tanh approximation** (GPT-2), used in both Python and C++ so
-  parity holds:
-  `gelu(x) = 0.5 * x * (1 + tanh( sqrt(2/pi) * (x + 0.044715 * x^3) ))`.
-  Do **not** use the exact erf-based GELU.
-- **Block**: pre-norm residual. `x = x + attn(ln_1(x)); x = x + mlp(ln_2(x))`.
-- **Positions**: learned absolute. `h = wte[token] + wpe[pos]`.
-- **No dropout at inference** (eval mode).
-- Final logits: `ln_f(x) @ wte^T` (weight tying).
+---
 
-## Versioning
+## `tokenizer.bin` (FLT1)
 
-`version = 1` is this layout. Any structural change (new field, reordered
-tensors, different layout, quantized payload) bumps the version and updates this
-doc + both reader/writer in the same commit.
+Byte-level BPE. 256 base byte tokens; merge `i` creates id `256+i`; special
+tokens occupy the top ids. The id->bytes vocab is **derived from the merges**
+at load time (single source of truth). Pre-tokenizer and merge-loop semantics
+are defined by the mirrored implementations in `train/tokenizer.py` and
+`engine/src/tokenizer.cpp`, enforced by the `tokenizer_roundtrip` ctest.
+
+```
+char[4]  magic     'F','L','T','1'
+u32      version   1
+u32      vocab_size          # 256 + n_merges + n_special
+u32      n_base    256
+u32      n_merges
+u32      n_special
+n_merges  x (u16 left, u16 right)         # merge i -> id 256+i
+n_special x (u16 id, u16 len, byte[len])  # utf-8 name, e.g. <|endoftext|>
+```
+
+Special ids must be contiguous after the merge ids. `<|endoftext|>` is the
+document separator / stop token.

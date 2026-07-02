@@ -24,8 +24,18 @@ void linear(float* y, const float* x, const float* W, const float* b,
 void layernorm(float* y, const float* x, const float* w, const float* b,
                int rows, int dim, float eps);
 
+// RMSNorm over the last dimension `dim`, per row (v2 / Llama-style).
+//   y[r,c] = x[r,c] * rsqrt(mean_r(x^2) + eps) * w[c]
+// Biased mean (/dim), no mean subtraction, no bias. Matches model.py RMSNorm.
+void rmsnorm(float* y, const float* x, const float* w,
+             int rows, int dim, float eps);
+
 // In-place GPT-2 tanh-approximation GELU over n elements.
 void gelu_tanh(float* x, int n);
+
+// SwiGLU combine, in place on g: g[i] = silu(g[i]) * u[i], over n elements.
+// silu(x) = x / (1 + e^-x) - exact sigmoid, matches F.silu.
+void silu_mul(float* g, const float* u, int n);
 
 // Numerically-stable softmax over `n` elements, in place (subtract max).
 void softmax(float* x, int n);

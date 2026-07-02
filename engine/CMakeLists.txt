@@ -6,6 +6,7 @@ add_library(engine STATIC
   src/quant.cpp
   src/speculative.cpp
   src/server.cpp
+  src/tokenizer.cpp
 )
 target_include_directories(engine PUBLIC src)
 target_link_libraries(engine PUBLIC OpenMP::OpenMP_CXX)
@@ -28,6 +29,17 @@ add_test(
     ${CMAKE_SOURCE_DIR}/weights/model.bin
     ${CMAKE_SOURCE_DIR}/tests/golden_tokens.bin
     ${CMAKE_SOURCE_DIR}/tests/golden_logits.bin
+)
+
+# Phase 9: BPE tokenizer round-trip vs Python goldens
+# (regenerate with: python tools/tokenizer_golden.py)
+add_executable(test_tokenizer tests/test_tokenizer.cpp)
+target_link_libraries(test_tokenizer PRIVATE engine)
+add_test(
+  NAME tokenizer_roundtrip
+  COMMAND test_tokenizer
+    ${CMAKE_SOURCE_DIR}/tests/tok_test.bin
+    ${CMAKE_SOURCE_DIR}/tests/tok_golden.bin
 )
 
 add_executable(kernel_profile tools/kernel_profile.cpp)

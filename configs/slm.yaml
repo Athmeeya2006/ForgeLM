@@ -1,0 +1,48 @@
+# PII-redaction SLM - the real model. Llama-style v2 (RoPE/RMSNorm/SwiGLU),
+# SFT with loss masked to the redacted-target region. Sized to (a) fit the
+# space budget after int4 (<=15 MiB) and (b) CPU-train on a laptop in a couple
+# hours with threads capped so the machine stays cool and usable.
+#
+# Params ~ V*C + L*(4C^2 + 3*H*C) with V=4096 C=288 L=6 H=768:
+#   embed 4096*288 = 1.18M, per-layer ~1.66M x6 = 9.9M  -> ~11M total.
+
+# --- model (v2) ---
+n_layer: 6
+n_head: 6
+n_embd: 288            # divisible by n_head; head_dim=48 (even, ok for rope)
+block_size: 256
+ffn_hidden: 768        # ~= round(8*288/3)=768
+dropout: 0.0
+rms_eps: 1.0e-5
+rope_theta: 10000.0
+
+# --- data (SFT: packed tokens + loss mask from prepare_pii.py) ---
+sft: true
+data_prefix: data/pii
+tokenizer: weights/tokenizer.bin
+val_split: 0.0         # unused in SFT mode (explicit val split)
+
+# --- optim ---
+batch_size: 48
+learning_rate: 6.0e-4
+max_iters: 8000
+warmup_iters: 200
+lr_decay: true
+min_lr: 6.0e-5
+weight_decay: 0.1
+grad_clip: 1.0
+beta1: 0.9
+beta2: 0.95
+
+# --- eval / logging ---
+eval_interval: 500
+eval_iters: 40
+log_interval: 100
+sample_interval: 1000
+sample_tokens: 80
+
+# --- system (laptop-safe: 6 of 16 threads, nice'd at launch) ---
+threads: 6
+seed: 1337
+device: cpu
+out_dir: ckpt

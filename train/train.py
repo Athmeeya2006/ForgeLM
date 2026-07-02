@@ -23,7 +23,7 @@ import torch
 import yaml
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from model import GPT, GPTConfig          # noqa: E402
+from model import SLM, SLMConfig          # noqa: E402
 from tokenizer import get_tokenizer       # noqa: E402
 
 
@@ -33,30 +33,50 @@ def load_config(path: str) -> dict:
 
 
 def build_data(cfg: dict, tokenizer):
+    """Return (train, val) each as a dict.
+
+    Plain LM mode: {"ids": uint16 array} - random windows, all positions
+    supervised. SFT mode (cfg['sft']=True): pre-packed token/mask arrays from
+    prepare_pii.py; loss is masked to the redacted-target region.
+    """
+    if cfg.get("sft"):
+        pre = cfg.get("data_prefix", "data/pii")
+        tr = {"ids": np.load(f"{pre}_train.tokens.npy"),
+              "mask": np.load(f"{pre}_train.mask.npy")}
+        va = {"ids": np.load(f"{pre}_val.tokens.npy"),
+              "mask": np.load(f"{pre}_val.mask.npy")}
+        return tr, va
     with open(cfg["data"], "r", encoding="utf-8") as f:
         text = f.read()
     ids = np.array(tokenizer.encode(text), dtype=np.uint16)
     n_val = max(1, int(len(ids) * cfg["val_split"]))
-    train_ids = ids[:-n_val]
-    val_ids = ids[-n_val:]
-    return train_ids, val_ids
+    return {"ids": ids[:-n_val]}, {"ids": ids[-n_val:]}
 
 
-def get_batch(data: np.ndarray, block_size: int, batch_size: int, device: str):
-    ix = torch.randint(len(data) - block_size - 1, (batch_size,))
-    x = torch.stack([torch.from_numpy(data[i:i + block_size].astype(np.int64)) for i in ix])
-    y = torch.stack([torch.from_numpy(data[i + 1:i + 1 + block_size].astype(np.int64)) for i in ix])
+def get_batch(data: dict, block_size: int, batch_size: int, device: str,
+              sft: bool):
+    arr = data["ids"]
+    ix = torch.randint(len(arr) - block_size - 1, (batch_size,))
+    x = torch.stack([torch.from_numpy(arr[i:i + block_size].astype(np.int64)) for i in ix])
+    y = torch.stack([torch.from_numpy(arr[i + 1:i + 1 + block_size].astype(np.int64)) for i in ix])
+    if sft:
+        # ignore_index=-1 on prompt tokens: keep the label only where the
+        # predicted token (y, i.e. position i+1) is in the supervised region.
+        m = data["mask"]
+        ym = torch.stack([torch.from_numpy(m[i + 1:i + 1 + block_size].astype(np.int64)) for i in ix])
+        y = torch.where(ym > 0, y, torch.full_like(y, -1))
     return x.to(device), y.to(device)
 
 
 @torch.no_grad()
 def estimate_loss(model, train_data, val_data, cfg, device):
     model.eval()
+    sft = bool(cfg.get("sft"))
     out = {}
     for split, data in (("train", train_data), ("val", val_data)):
         losses = torch.zeros(cfg["eval_iters"])
         for k in range(cfg["eval_iters"]):
-            x, y = get_batch(data, cfg["block_size"], cfg["batch_size"], device)
+            x, y = get_batch(data, cfg["block_size"], cfg["batch_size"], device, sft)
             _, loss = model(x, y)
             losses[k] = loss.item()
         out[split] = losses.mean().item()
@@ -97,15 +117,19 @@ def main():
         cfg["out_dir"] = args.out_dir
 
     device = cfg.get("device", "cpu")
+    # Laptop-friendly: cap threads (default 6 of the 16) so the machine stays
+    # responsive and cool; the P-cores do the work, everything else stays free.
+    torch.set_num_threads(int(cfg.get("threads", 6)))
     torch.manual_seed(cfg["seed"])
     np.random.seed(cfg["seed"])
 
     tokenizer = get_tokenizer(cfg.get("tokenizer", "byte"))
     train_data, val_data = build_data(cfg, tokenizer)
-    print(f"data: {len(train_data):,} train tokens, {len(val_data):,} val tokens "
-          f"(vocab={tokenizer.vocab_size})")
+    print(f"data: {len(train_data['ids']):,} train tokens, "
+          f"{len(val_data['ids']):,} val tokens (vocab={tokenizer.vocab_size}"
+          f"{', SFT masked' if cfg.get('sft') else ''})")
 
-    model_cfg = GPTConfig(
+    model_cfg = SLMConfig(
         vocab_size=tokenizer.vocab_size,
         n_layer=cfg["n_layer"],
         n_head=cfg["n_head"],
@@ -113,10 +137,10 @@ def main():
         block_size=cfg["block_size"],
         ffn_hidden=cfg.get("ffn_hidden", 0),
         dropout=cfg.get("dropout", 0.0),
-        ln_eps=cfg.get("ln_eps", 1e-5),
-        bias=cfg.get("bias", True),
+        rms_eps=cfg.get("rms_eps", 1e-5),
+        rope_theta=cfg.get("rope_theta", 10000.0),
     )
-    model = GPT(model_cfg).to(device)
+    model = SLM(model_cfg).to(device)
     print(f"model: {model.num_params():,} params "
           f"({model.num_params(non_embedding=True):,} non-embedding)")
 
@@ -155,16 +179,31 @@ def main():
                 torch.save(ckpt, os.path.join(cfg["out_dir"], "best.pt"))
 
         if cfg.get("sample_interval") and it > 0 and it % cfg["sample_interval"] == 0:
-            ctx = torch.tensor([tokenizer.encode("Once upon a time")],
-                               dtype=torch.long, device=device)
-            out = model.generate(ctx, cfg.get("sample_tokens", 200),
-                                 temperature=0.8, top_k=40)
-            print("  sample:", repr(tokenizer.decode(out[0].tolist())))
+            if cfg.get("sft"):
+                # feed a PII example prompt: <|input|> text <|redact|>
+                demo = ("My name is Priya Sharma, call me at (415) 555-0182 "
+                        "or email priya.sharma@gmail.com.")
+                ids = ([tokenizer.special["<|input|>"]]
+                       + tokenizer.encode(demo)
+                       + [tokenizer.special["<|redact|>"]])
+                ctx = torch.tensor([ids], dtype=torch.long, device=device)
+                out = model.generate(ctx, cfg.get("sample_tokens", 80),
+                                     temperature=0.0,
+                                     stop_id=tokenizer.special.get("<|endoftext|>"))
+                gen = out[0].tolist()[len(ids):]
+                print("  redact:", repr(tokenizer.decode(gen)))
+            else:
+                ctx = torch.tensor([tokenizer.encode("Once upon a time")],
+                                   dtype=torch.long, device=device)
+                out = model.generate(ctx, cfg.get("sample_tokens", 200),
+                                     temperature=0.8, top_k=40)
+                print("  sample:", repr(tokenizer.decode(out[0].tolist())))
 
         if it == cfg["max_iters"]:
             break
 
-        x, y = get_batch(train_data, cfg["block_size"], cfg["batch_size"], device)
+        x, y = get_batch(train_data, cfg["block_size"], cfg["batch_size"], device,
+                         bool(cfg.get("sft")))
         _, loss = model(x, y)
         optimizer.zero_grad(set_to_none=True)
         loss.backward()

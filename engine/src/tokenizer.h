@@ -1,7 +1,11 @@
-// Byte-level tokenizer (vocab 256). Identity byte<->id map; mirror of
-// train/tokenizer.py's ByteTokenizer.
+// Tokenizers. ByteTokenizer (v1, vocab 256) and BPETokenizer (v2) - exact
+// mirrors of train/tokenizer.py. The BPE artifact format ('FLT1') is specified
+// in docs/WEIGHT_FORMAT.md; the id->bytes vocab is rebuilt from the merge list
+// at load time (single source of truth).
 #pragma once
+#include <cstdint>
 #include <string>
+#include <unordered_map>
 #include <vector>
 
 namespace flm {
@@ -27,6 +31,35 @@ public:
     std::string decode_one(int id) const {
         return std::string(1, (char)(unsigned char)(id & 0xFF));
     }
+};
+
+// Byte-level BPE: 256 base byte tokens + learned merges + special tokens on
+// the top ids. encode() applies the same pre-tokenizer scanner and
+// lowest-rank-first merge loop as the Python side, so ids match exactly.
+class BPETokenizer {
+public:
+    explicit BPETokenizer(const std::string& path) { load(path); }
+    BPETokenizer() = default;
+
+    void load(const std::string& path);
+
+    std::vector<int> encode(const std::string& text) const;
+    std::string decode(const std::vector<int>& ids) const;
+    // Raw bytes of one token (may be an incomplete utf-8 sequence; streaming
+    // callers must buffer until valid utf-8 - see server.cpp).
+    std::string decode_one(int id) const;
+
+    int vocab_size() const { return vocab_size_; }
+    int eot_id() const { return eot_id_; }
+
+private:
+    std::vector<std::string> vocab_;           // id -> bytes (specials literal)
+    std::unordered_map<uint32_t, int> ranks_;  // (a<<16)|b -> merge rank
+    int vocab_size_ = 0;
+    int eot_id_ = -1;
+
+    void bpe_chunk(const unsigned char* p, size_t len,
+                   std::vector<int>& out) const;
 };
 
 }  // namespace flm

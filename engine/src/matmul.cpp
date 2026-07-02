@@ -88,6 +88,26 @@ void layernorm(float* y, const float* x, const float* w, const float* b,
     }
 }
 
+void rmsnorm(float* y, const float* x, const float* w,
+             int rows, int dim, float eps) {
+    for (int r = 0; r < rows; ++r) {
+        const float* xr = x + (size_t)r * dim;
+        float* yr = y + (size_t)r * dim;
+        float ms = 0.0f;
+        for (int c = 0; c < dim; ++c) ms += xr[c] * xr[c];
+        ms /= (float)dim;                        // biased mean of squares
+        float inv = 1.0f / sqrtf(ms + eps);
+        for (int c = 0; c < dim; ++c) yr[c] = xr[c] * inv * w[c];
+    }
+}
+
+void silu_mul(float* g, const float* u, int n) {
+    for (int i = 0; i < n; ++i) {
+        float v = g[i];
+        g[i] = (v / (1.0f + expf(-v))) * u[i];
+    }
+}
+
 void gelu_tanh(float* x, int n) {
     const float k = 0.7978845608028654f;  // sqrt(2/pi)
     for (int i = 0; i < n; ++i) {

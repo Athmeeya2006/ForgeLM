@@ -23,7 +23,7 @@ import numpy as np
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from model import GPT, GPTConfig          # noqa: E402
+from model import SLM, SLMConfig          # noqa: E402
 from tokenizer import get_tokenizer       # noqa: E402
 
 
@@ -37,8 +37,8 @@ def main():
 
     torch.manual_seed(args.seed)
     ckpt = torch.load(args.ckpt, map_location="cpu", weights_only=False)
-    cfg = GPTConfig(**ckpt["config"])
-    model = GPT(cfg)
+    cfg = SLMConfig(**ckpt["config"])
+    model = SLM(cfg)
     model.load_state_dict(ckpt["model"])
     model.eval()
 

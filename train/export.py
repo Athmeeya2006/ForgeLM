@@ -1,8 +1,8 @@
-"""Export a trained checkpoint to weights/model.bin (WEIGHT_FORMAT v1).
+"""Export a trained checkpoint to weights/model.bin (WEIGHT_FORMAT v2).
 
 The byte layout here is the contract with the C++ loader. See
-docs/WEIGHT_FORMAT.md. If you change the order/format, change the C++ loader and
-the doc in the same commit, and bump VERSION.
+docs/WEIGHT_FORMAT.md. If you change the order/format, change the C++ loader
+and the doc in the same commit, and bump VERSION.
 
 Usage:
     python train/export.py --ckpt ckpt/latest.pt --out weights/model.bin
@@ -19,52 +19,42 @@ import numpy as np
 import torch
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from model import GPT, GPTConfig          # noqa: E402
+from model import SLM, SLMConfig          # noqa: E402
 
-MAGIC = b"FLM1"
-VERSION = 1
+MAGIC = b"FLM2"
+VERSION = 2
 HEADER_BYTES = 256
 
 
-def tensor_order(model: GPT, cfg: GPTConfig):
-    """Yield (name, np.float32 contiguous array) in the documented order.
-
-    Mirror of the order in docs/WEIGHT_FORMAT.md. Keep these identical.
-    """
+def tensor_order(model: SLM):
+    """Yield (name, np.float32 contiguous array) in the documented v2 order."""
     t = model.transformer
 
     def arr(param):
         return np.ascontiguousarray(param.detach().cpu().numpy().astype(np.float32))
 
-    yield "wte", arr(t.wte.weight)            # [V, C]  (tied with lm_head)
-    yield "wpe", arr(t.wpe.weight)            # [T, C]
+    yield "wte", arr(t.wte.weight)                                  # [V, C]
     for i, block in enumerate(t.h):
         p = f"h.{i}"
-        yield f"{p}.ln_1.weight", arr(block.ln_1.weight)
-        yield f"{p}.ln_1.bias", arr(block.ln_1.bias)
-        yield f"{p}.attn.c_attn.weight", arr(block.attn.c_attn.weight)   # [3C, C]
-        yield f"{p}.attn.c_attn.bias", arr(block.attn.c_attn.bias)       # [3C]
-        yield f"{p}.attn.c_proj.weight", arr(block.attn.c_proj.weight)   # [C, C]
-        yield f"{p}.attn.c_proj.bias", arr(block.attn.c_proj.bias)       # [C]
-        yield f"{p}.ln_2.weight", arr(block.ln_2.weight)
-        yield f"{p}.ln_2.bias", arr(block.ln_2.bias)
-        yield f"{p}.mlp.c_fc.weight", arr(block.mlp.c_fc.weight)         # [H, C]
-        yield f"{p}.mlp.c_fc.bias", arr(block.mlp.c_fc.bias)             # [H]
-        yield f"{p}.mlp.c_proj.weight", arr(block.mlp.c_proj.weight)     # [C, H]
-        yield f"{p}.mlp.c_proj.bias", arr(block.mlp.c_proj.bias)         # [C]
-    yield "ln_f.weight", arr(t.ln_f.weight)
-    yield "ln_f.bias", arr(t.ln_f.bias)
+        yield f"{p}.rms_1.weight", arr(block.rms_1.weight)          # [C]
+        yield f"{p}.attn.c_attn.weight", arr(block.attn.c_attn.weight)  # [3C, C]
+        yield f"{p}.attn.c_proj.weight", arr(block.attn.c_proj.weight)  # [C, C]
+        yield f"{p}.rms_2.weight", arr(block.rms_2.weight)          # [C]
+        yield f"{p}.mlp.w_gate.weight", arr(block.mlp.w_gate.weight)    # [H, C]
+        yield f"{p}.mlp.w_up.weight", arr(block.mlp.w_up.weight)        # [H, C]
+        yield f"{p}.mlp.w_down.weight", arr(block.mlp.w_down.weight)    # [C, H]
+    yield "rms_f.weight", arr(t.rms_f.weight)                       # [C]
 
 
-def expected_float_count(cfg: GPTConfig) -> int:
-    C, H, V, L, T = cfg.n_embd, cfg.ffn_hidden, cfg.vocab_size, cfg.n_layer, cfg.block_size
-    per_layer = (2 * C) + (3 * C * C) + (3 * C) + (C * C) + C + (2 * C) + (H * C) + H + (C * H) + C
-    return V * C + T * C + L * per_layer + 2 * C
+def expected_float_count(cfg: SLMConfig) -> int:
+    C, H, V, L = cfg.n_embd, cfg.ffn_hidden, cfg.vocab_size, cfg.n_layer
+    per_layer = C + (3 * C * C) + (C * C) + C + (H * C) + (H * C) + (C * H)
+    return V * C + L * per_layer + C
 
 
-def build_header(cfg: GPTConfig) -> bytes:
+def build_header(cfg: SLMConfig) -> bytes:
     head = struct.pack(
-        "<4siiiiiiiif",
+        "<4siiiiiiiiff",
         MAGIC,
         VERSION,
         cfg.vocab_size,
@@ -73,10 +63,11 @@ def build_header(cfg: GPTConfig) -> bytes:
         cfg.n_embd,
         cfg.block_size,
         cfg.ffn_hidden,
-        1,                 # tie_embeddings (always tied)
-        float(cfg.ln_eps),
+        1,                       # tie_embeddings (always tied)
+        float(cfg.rms_eps),
+        float(cfg.rope_theta),
     )
-    assert len(head) == 40, f"header core is {len(head)} bytes, expected 40"
+    assert len(head) == 44, f"header core is {len(head)} bytes, expected 44"
     return head + b"\x00" * (HEADER_BYTES - len(head))
 
 
@@ -87,8 +78,8 @@ def main():
     args = ap.parse_args()
 
     ckpt = torch.load(args.ckpt, map_location="cpu", weights_only=False)
-    cfg = GPTConfig(**ckpt["config"])
-    model = GPT(cfg)
+    cfg = SLMConfig(**ckpt["config"])
+    model = SLM(cfg)
     model.load_state_dict(ckpt["model"])
     model.eval()
 
@@ -96,7 +87,7 @@ def main():
     floats_written = 0
     with open(args.out, "wb") as f:
         f.write(build_header(cfg))
-        for name, a in tensor_order(model, cfg):
+        for name, a in tensor_order(model):
             f.write(a.tobytes(order="C"))
             floats_written += a.size
 
@@ -112,7 +103,8 @@ def main():
     print(f"exported {args.out}: {size:,} bytes "
           f"({HEADER_BYTES} header + {floats_written:,} float32 weights)")
     print(f"config: vocab={cfg.vocab_size} L={cfg.n_layer} H={cfg.n_head} "
-          f"C={cfg.n_embd} T={cfg.block_size} ffn={cfg.ffn_hidden}")
+          f"C={cfg.n_embd} T={cfg.block_size} ffn={cfg.ffn_hidden} "
+          f"theta={cfg.rope_theta}")
 
 
 if __name__ == "__main__":

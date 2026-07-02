@@ -1,20 +1,20 @@
-# Tiny config - fast iteration / pipeline validation (byte-level).
-# For a real, coherent model: bump n_layer/n_embd/block_size, point --data at
-# TinyStories, and raise max_iters (ideally on a GPU).
+# Tiny v2 config - fast iteration / pipeline + parity validation.
+# Uses the small test BPE tokenizer (tests/tok_test.bin, trained on
+# data/sample.txt by tools/tokenizer_golden.py). The real model config is
+# configs/slm.yaml.
 
-# --- model ---
-vocab_size: 256        # byte-level (overridden by tokenizer.vocab_size)
+# --- model (v2: RoPE + RMSNorm + SwiGLU; vocab comes from the tokenizer) ---
 n_layer: 4
 n_head: 4
 n_embd: 128
 block_size: 256
-ffn_hidden: 0          # 0 -> 4 * n_embd
+ffn_hidden: 0          # 0 -> round(8C/3) up to a multiple of 64
 dropout: 0.0
-ln_eps: 1.0e-5
-bias: true
+rms_eps: 1.0e-5
+rope_theta: 10000.0
 
 # --- data ---
-tokenizer: byte
+tokenizer: tests/tok_test.bin
 data: data/sample.txt
 val_split: 0.1
 
@@ -38,6 +38,7 @@ sample_interval: 1000
 sample_tokens: 200
 
 # --- system ---
+threads: 6
 seed: 1337
 device: cpu
 out_dir: ckpt
