@@ -43,7 +43,13 @@ public:
 
     void load(const std::string& path);
 
+    // Plain encode: ordinary text, no special-token parsing (used by the
+    // round-trip test and inside encode_with_specials for the gaps).
     std::vector<int> encode(const std::string& text) const;
+    // Encode where literal special-token strings (e.g. "<|input|>") become
+    // their single special id. The firewall inserts these, so the server uses
+    // this path. Mirror of BPETokenizer.encode_with_specials in Python.
+    std::vector<int> encode_with_specials(const std::string& text) const;
     std::string decode(const std::vector<int>& ids) const;
     // Raw bytes of one token (may be an incomplete utf-8 sequence; streaming
     // callers must buffer until valid utf-8 - see server.cpp).
@@ -51,10 +57,13 @@ public:
 
     int vocab_size() const { return vocab_size_; }
     int eot_id() const { return eot_id_; }
+    // Token id for a special-token literal (e.g. "<|endoftext|>"), or -1.
+    int special_id(const std::string& name) const;
 
 private:
     std::vector<std::string> vocab_;           // id -> bytes (specials literal)
     std::unordered_map<uint32_t, int> ranks_;  // (a<<16)|b -> merge rank
+    std::unordered_map<std::string, int> special_ids_;  // literal -> id
     int vocab_size_ = 0;
     int eot_id_ = -1;
 

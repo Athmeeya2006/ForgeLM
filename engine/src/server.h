@@ -15,9 +15,12 @@
 #include <thread>
 #include <vector>
 
+#include <string>
+
 #include "model.h"
 #include "paged_cache.h"
 #include "sampler.h"
+#include "tokenizer.h"
 
 namespace flm {
 
@@ -27,6 +30,14 @@ struct Request {
     float temperature = 0.0f;  // 0 => greedy
     int top_k = 0;
     uint64_t seed = 1337;
+    std::vector<int> stop_ids;  // generation halts BEFORE emitting any of these
+};
+
+// Result of a generation: the produced token ids (never including a stop
+// token) and why generation ended.
+struct GenResult {
+    std::vector<int> tokens;
+    std::string stop_reason = "length";  // "stop" | "length"
 };
 
 class ServeEngine {
@@ -34,8 +45,9 @@ public:
     ServeEngine(const Model& model, int tokens_per_block, int n_blocks, int max_batch);
     ~ServeEngine();
 
-    // Submit a request; the future resolves with the generated token ids.
-    std::future<std::vector<int>> submit(Request req);
+    // Submit a request; the future resolves with the generated tokens and the
+    // stop reason.
+    std::future<GenResult> submit(Request req);
     void shutdown();
 
     int max_batch() const { return max_batch_; }
@@ -43,11 +55,18 @@ public:
 private:
     struct Job {
         Request req;
-        std::promise<std::vector<int>> promise;
+        std::promise<GenResult> promise;
         PagedSequence seq;
         std::vector<int> out;
         int cur = 0;
+        bool done = false;                   // stop token hit this step
+        std::string stop_reason = "length";  // set to "stop" when done via stop
         std::unique_ptr<Sampler> sampler;
+
+        bool is_stop(int tok) const {
+            for (int s : req.stop_ids) if (s == tok) return true;
+            return false;
+        }
     };
 
     void loop();
@@ -66,8 +85,11 @@ private:
     std::thread worker_;
 };
 
-// Blocking HTTP server: POST /generate {"prompt": "...", "max_tokens": N}.
-// Returns {"text": "..."}. Runs until the process is killed.
-int run_http_server(ServeEngine& engine, int port);
+// Blocking HTTP server: POST /generate
+//   {"prompt": "...", "max_tokens": N, "greedy": true, "stop": ["<|endoftext|>"]}
+// Returns {"text": "...", "tokens": N, "stop_reason": "stop"|"length"}.
+// The tokenizer resolves stop strings to ids and encodes the prompt WITH
+// specials recognized. Runs until the process is killed.
+int run_http_server(ServeEngine& engine, const BPETokenizer& tok, int port);
 
 }  // namespace flm

@@ -1,4 +1,5 @@
 # From-scratch C++ inference engine. No external inference libs.
+find_package(Threads REQUIRED)
 add_library(engine STATIC
   src/matmul.cpp
   src/model.cpp
@@ -42,6 +43,16 @@ add_test(
     ${CMAKE_SOURCE_DIR}/tests/tok_golden.bin
 )
 
+# Phase 1 (firewall): stop-token + greedy generation gate
+add_executable(test_stop tests/test_stop.cpp)
+target_link_libraries(test_stop PRIVATE engine Threads::Threads)
+add_test(
+  NAME stop_tokens
+  COMMAND test_stop
+    ${CMAKE_SOURCE_DIR}/weights/model.bin
+    ${CMAKE_SOURCE_DIR}/weights/tokenizer.bin
+)
+
 add_executable(kernel_profile tools/kernel_profile.cpp)
 target_link_libraries(kernel_profile PRIVATE engine)
 
@@ -50,7 +61,6 @@ add_executable(spec_bench tools/spec_bench.cpp)
 target_link_libraries(spec_bench PRIVATE engine)
 
 # Phase 7: HTTP server (continuous batching) + throughput-under-load bench.
-find_package(Threads REQUIRED)
 add_executable(server bench/server_main.cpp)
 target_link_libraries(server PRIVATE engine Threads::Threads)
 

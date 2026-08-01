@@ -1,0 +1,19 @@
+# Starter health-keyword list for the strict policy profile (whole-word,
+# case-insensitive). Extend for your organization. One term per line.
+diabetes
+hypertension
+HIV
+cancer
+depression
+anxiety
+pregnancy
+asthma
+diagnosis
+prescription
+chemotherapy
+psychiatric
+disability
+insulin
+antidepressant
+positive
+seropositive

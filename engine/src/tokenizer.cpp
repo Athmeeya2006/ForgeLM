@@ -71,6 +71,7 @@ void BPETokenizer::load(const std::string& path) {
             throw std::runtime_error("non-contiguous special token id");
         }
         vocab_.push_back(name);  // decode maps specials to their literal text
+        special_ids_[name] = sid;
         if (name == "<|endoftext|>") eot_id_ = sid;
     }
     std::fclose(f);
@@ -143,6 +144,46 @@ std::vector<int> BPETokenizer::encode(const std::string& text) const {
                 bpe_chunk(s + i, j - i, out); i = j;
             }
         }
+    }
+    return out;
+}
+
+int BPETokenizer::special_id(const std::string& name) const {
+    auto it = special_ids_.find(name);
+    return it == special_ids_.end() ? -1 : it->second;
+}
+
+// Encode text, turning literal special-token strings into their single ids.
+// Mirror of Python encode_with_specials: repeatedly find the earliest
+// occurrence of any special literal, plain-encode the text before it, emit the
+// special id, continue past it.
+std::vector<int> BPETokenizer::encode_with_specials(const std::string& text) const {
+    std::vector<int> out;
+    size_t pos = 0;
+    while (pos < text.size()) {
+        size_t best_at = std::string::npos;
+        const std::string* best_name = nullptr;
+        for (const auto& kv : special_ids_) {
+            size_t at = text.find(kv.first, pos);
+            if (at != std::string::npos &&
+                (best_at == std::string::npos || at < best_at ||
+                 (at == best_at && kv.first.size() >
+                                       (best_name ? best_name->size() : 0)))) {
+                best_at = at;
+                best_name = &kv.first;
+            }
+        }
+        if (best_at == std::string::npos) {
+            std::vector<int> tail = encode(text.substr(pos));
+            out.insert(out.end(), tail.begin(), tail.end());
+            break;
+        }
+        if (best_at > pos) {
+            std::vector<int> gap = encode(text.substr(pos, best_at - pos));
+            out.insert(out.end(), gap.begin(), gap.end());
+        }
+        out.push_back(special_ids_.at(*best_name));
+        pos = best_at + best_name->size();
     }
     return out;
 }

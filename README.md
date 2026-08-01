@@ -1,129 +1,195 @@
-# ForgeLM
+# ForgeLM Privacy Firewall
 
-A small GPT-style language model trained from scratch in PyTorch, and a CPU
-inference engine for it written from scratch in C++. No `llama.cpp`, `ggml`,
-ONNX, or libtorch is used for inference - the matmuls, attention, KV-cache,
-int4 quantizer, sampler, and server are all in this repo.
+A local privacy firewall built on a from-scratch stack: a small language model
+(hand-written architecture, trained in PyTorch) served by a from-scratch C++
+inference engine (no llama.cpp, ggml, ONNX, or libtorch), wrapped in an
+OpenAI-compatible proxy. It rewrites text with personal data masked BEFORE that
+text is sent to a cloud LLM, logged, or shared. Everything runs on a laptop CPU,
+so nothing sensitive leaves the machine.
 
-The goal was to start with a naive forward pass and make it fast one step at a
-time, checking after each step that the output still matches the PyTorch model
-and that the speedup actually shows up in a benchmark.
+Point any app's OpenAI base URL at the firewall. User and system messages are
+redacted on the way out ("Priya Sharma" becomes `[NAME_1]`, phone numbers become
+`[PHONE_1]`, and so on), the upstream model sees only masked text, and the reply
+is un-masked on the way back. If the model ever produces output that does not
+line up perfectly with the input, a deterministic regex engine takes over, so a
+hallucinating model can never silently corrupt or leak text.
 
-On the 0.86M-parameter byte-level model here, single-stream decode goes from
-20 tok/s (naive, recompute the whole sequence every token) to about 6,360 tok/s
-after adding a KV-cache and hand-written AVX2 kernels - roughly 312x. On top of
-that: 4-bit quantization makes the weights ~7x smaller, there's a paged
-KV-cache with continuous batching for serving several requests at once, and
-greedy speculative decoding whose output matches plain greedy decoding exactly.
-The full table is in [BENCHMARKS.md](BENCHMARKS.md).
+Redacted types: `NAME, PHONE, EMAIL, ADDRESS, ACCOUNT, CARD, SSN, DOB, ID`
+(ID covers Aadhaar, PAN, IFSC). Western and Indian formats are both supported.
 
-The 0.86M model is a development model: byte-level, trained on a small synthetic
-corpus so it trains in a couple of minutes on a CPU. Its samples are simple and
-repetitive. The engine doesn't care about model size - the loader reads all the
-dimensions from the file header, so a bigger model (say TinyStories at 10-30M,
-trained on a GPU) drops in by re-exporting `model.bin`, no code changes.
+## Why this design
 
-## Run it
+- The token generation (the latency-critical, "from scratch" part) stays in the
+  C++ engine: KV-cache, AVX2 kernels, int4 quantization, paged cache, continuous
+  batching. See [BENCHMARKS.md](BENCHMARKS.md).
+- The product logic (validation, numbering, restore, regex fallback, upstream
+  forwarding, metrics) lives in a small Python FastAPI proxy, where TLS, JSON,
+  and OpenAI compatibility are plumbing that adds no risk and no story.
+- The redaction is verified, not trusted: the proxy re-derives every masked
+  span's exact location in the original text by anchored greedy alignment and
+  rejects anything that does not consume the input exactly.
 
-The weights load from a single `model.bin` file. Start the server:
+Full spec and design decisions: [CLAUDE.md](CLAUDE.md), [DECISIONS.md](DECISIONS.md).
 
-```bash
-./build/server --weights weights/model.bin --port 8080
-```
-
-Then send it a prompt over HTTP:
-
-```bash
-curl -s -X POST localhost:8080/generate \
-     -d '{"prompt":"Once upon a time","max_tokens":80}'
-# {"text":", Leo the brave frog lived near the house. The bird said, ...","tokens":80}
-```
-
-It's a byte-level model, so any string works as a prompt and the reply is raw
-text. For a one-off generation without running a server, use the bench binary:
+## Quickstart (three commands)
 
 ```bash
-./build/bench --weights weights/model.bin --prompt "Once upon a time" --n 80
+# 1. build the C++ engine
+cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
+
+# 2. start the inference engine (serves POST /generate)
+./build/server --weights weights/model.bin --tokenizer weights/tokenizer.bin --port 8080
+
+# 3. start the firewall (OpenAI-compatible proxy)
+.venv/bin/python -m uvicorn proxy.app:app --port 8000
 ```
+
+## API
+
+```bash
+# redact one blob of text
+curl -s localhost:8000/redact -d '{"text":"Contact Priya Sharma at +91 98765 43210"}'
+# -> {"redacted_text":"Contact [NAME_1] at [PHONE_1]",
+#     "entities":[...], "mapping":{"[NAME_1]":"Priya Sharma","[PHONE_1]":"+91 98765 43210"},
+#     "engine":"slm", "latency_ms": ...}
+
+# put PII back
+curl -s localhost:8000/restore \
+  -d '{"text":"tell [NAME_1] hi","mapping":{"[NAME_1]":"Priya Sharma"}}'
+# -> {"restored_text":"tell Priya Sharma hi"}
+
+# OpenAI-compatible chat: redact outbound, restore inbound
+curl -s localhost:8000/v1/chat/completions \
+  -H 'Authorization: Bearer sk-...' \
+  -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"Email priya@x.com the invoice"}]}'
+
+curl -s localhost:8000/health
+curl -s localhost:8000/metrics
+```
+
+Errors everywhere use `{"error":{"code","message"}}` with codes
+`invalid_request` (400), `payload_too_large` (413, over 32 KB),
+`upstream_error` (502), `upstream_timeout` (504), `internal` (500).
 
 ## Results
 
-Intel i7 (AVX2), g++ 13 `-O3 -march=native` (no `-ffast-math`), prompt
-`"Once upon a time"`, greedy, seed 1337, single core. Decode tok/s is the main
-number.
+All numbers are produced by scripts in `eval/` and written to `results/`; run
+`./run_all.sh` to regenerate them from a clean build. The combined accuracy
+table (ForgeLM firewall vs Presidio vs regex-fallback-only), the latency table,
+and exact repro commands live in [results/eval.md](results/eval.md) and
+[results/latency.md](results/latency.md).
 
-| Phase | Engine | Decode tok/s | Speedup vs naive | Correctness check |
-|------:|--------|-------------:|-----------------:|-------------------|
-| 2 | Naive C++ (no cache) | 20.4 | 1.0x | logits match PyTorch, max\|delta\|=1.3e-5 |
-| 3 | + KV-cache | 2,620 | 128.6x | identical to naive (delta=0) |
-| 4 | + 4-bit quant (int4, group 64) | 1,621 | 79.6x | 7.11x smaller weights, perplexity +1.37% |
-| 5 | + AVX2/FMA kernels | 6,359 | 312x | logits match, max\|delta\|=1.2e-5 |
-| 6 | + speculative decoding | 4,169 | 0.87x | output identical to greedy, accept 50.6% |
-| 7 | + paged cache + continuous batching | 8,362 (16 requests) | 1.21x (under load) | paged matches contiguous, 9.5e-6 |
+Measured baseline (regex-fallback-only, held-out test set of 2,000 examples,
+overlap match): precision 0.918, recall 0.920, F1 0.919, negative pass-through
+0.990. The SLM path numbers are filled in by `eval/run_eval.py` once the model
+is trained and the engine is serving (see `results/eval.md`).
 
-A few things worth knowing about these numbers:
+Acceptance gates (checked by the eval harness): overall recall and precision
+>= 0.90, per-type recall >= 0.85, negative pass-through >= 0.995, validator
+catches 100% of the crafted corruption cases, 10,000-case fuzz with zero
+crashes, `/redact` p95 < 250 ms at 500-char inputs.
 
-- The two real single-stream wins are the KV-cache (algorithmic, ~128x) and the
-  AVX2/FMA kernels (~2.4x). The kernel win is real because g++ won't vectorize a
-  float sum on its own without `-ffast-math` (it would change the rounding), so
-  writing the SIMD by hand actually helps.
-- 4-bit quantization is a memory win, not a speed win on this model. The weights
-  fit in cache, so decode is compute-bound and unpacking the 4-bit values just
-  adds work. It speeds up decode on larger models where loading the weights from
-  memory is the bottleneck.
-- Speculative decoding is correct (same output as greedy) and does half as many
-  big-model forward passes, but it isn't faster in wall-clock here for the same
-  reason as above: on a tiny CPU model the verify step is compute-bound. It pays
-  off when the big model's forward pass is the bottleneck (large models, or GPUs
-  that verify several tokens at once).
-- Continuous batching is the win under load: 16 requests run together hit
-  8,362 tok/s aggregate vs 6,921 run one at a time, because the weights are read
-  once per batched step instead of once per request.
+## Training the model (CPU, laptop-safe)
 
-## What's written from scratch
-
-- Engine (C++17): mmap weight loader, scalar and AVX2 matmul, LayerNorm,
-  tanh-GELU, causal multi-head attention, contiguous and paged KV-cache, grouped
-  int4 quantization with dequant in the matmul, greedy/temperature/top-k/top-p
-  sampling, speculative decoding, and the batching serve loop. The only thing
-  borrowed is the HTTP socket handling.
-- Training (PyTorch): the GPT-2-style architecture in
-  [train/model.py](train/model.py) is hand-written. PyTorch handles autograd.
-
-## Layout
-
-```
-train/    PyTorch: model.py (the GPT), tokenizer, train, export, reference
-engine/   C++ engine: src/ (kernels, model, kv/paged cache, quant, sampler,
-          speculative, server), tests/ (parity), bench/, tools/
-docs/     WEIGHT_FORMAT.md - the binary format shared by the exporter and loader
-configs/  tiny.yaml (the model), draft.yaml (the speculative draft model)
-```
-
-## Build and reproduce
+The model is a Llama-style decoder (RoPE, RMSNorm, SwiGLU, tied embeddings,
+~7M parameters) written by hand in [train/model.py](train/model.py). It is
+supervised-fine-tuned on a synthetic PII corpus with loss masked to the redacted
+target. Training is capped at 6 threads and run nice'd so the machine stays
+responsive; on an i7-13620H it takes a few hours on CPU (no GPU required).
 
 ```bash
-# training side (Python)
-python3 -m venv .venv && . .venv/bin/activate
-pip install numpy pyyaml
-pip install torch --index-url https://download.pytorch.org/whl/cpu
-
-python tools/gen_sample.py                                   # makes data/sample.txt
-python train/train.py  --config configs/tiny.yaml            # trains the model -> ckpt/best.pt
-python train/train.py  --config configs/draft.yaml           # trains the speculative draft
-python train/export.py --ckpt ckpt/best.pt        --out weights/model.bin
-python train/export.py --ckpt ckpt_draft/best.pt  --out weights/draft.bin
-python train/reference.py --ckpt ckpt/best.pt --prompt "Once upon a time" \
-       --out tests/golden_logits.bin                         # reference logits for the test
-
-# engine side (C++)
-cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
-ctest --test-dir build --output-on-failure                  # checks C++ output vs PyTorch
-
-# benchmarks
-taskset -c 0 ./build/bench --weights weights/model.bin --n 256 --cache 0   # naive baseline
-taskset -c 0 ./build/bench --weights weights/model.bin --n 256             # KV-cache + AVX2
-./build/quant_eval --weights weights/model.bin --data data/sample.txt      # int4 quality + size
-OMP_NUM_THREADS=1 ./build/spec_bench  --target weights/model.bin --draft weights/draft.bin --K 2
-OMP_NUM_THREADS=1 ./build/serve_bench --weights weights/model.bin --reqs 16 --n 128
+python train/gen_pii.py --n 60000 --split train --out data/pii_train.jsonl
+python train/gen_pii.py --n 3000  --split val   --out data/pii_val.jsonl
+python train/gen_pii.py --n 2000  --split test  --out data/pii_test.jsonl
+python tools/check_pii_data.py                 # data gate
+python train/prepare_pii.py --vocab-size 4096  # BPE tokenizer + packed tokens
+python train/train.py --config configs/slm.yaml
+python train/export.py --ckpt ckpt/best.pt --out weights/model.bin
+python train/reference.py --ckpt ckpt/best.pt --out tests/golden_logits.bin
+ctest --test-dir build --output-on-failure   # parity gate (C++ == PyTorch)
 ```
+
+## Universal ingestion and full-spectrum redaction (V2)
+
+Beyond names and phone numbers, the firewall now runs **three detection tiers**,
+merged with higher tiers winning on overlap:
+
+1. **Tier 1, secrets** (`proxy/secrets.py`): deterministic, exact detection of
+   machine-generated credentials, AWS/GCP/Azure keys, OpenAI/Anthropic/Stripe/
+   GitHub/Slack/Twilio/SendGrid/HuggingFace tokens, JWTs, PEM private keys,
+   connection strings, `key=value` credentials, and keyword-gated high-entropy
+   blobs. Recall on published formats is 1.0 by construction. Secrets are never
+   routed through the SLM and, by default, never round-trip back (fail closed).
+2. **Tier 2, structured PII** (`proxy/fallback.py`): cards (Luhn), Aadhaar, PAN,
+   IBAN (mod-97), IPs, MACs, IMEIs (Luhn), UPI IDs, crypto addresses, GPS,
+   passports, emails, phones.
+3. **Tier 3, contextual** (the SLM): names, addresses, contextual identifiers.
+
+### Supported file types (all processed in memory, never stored)
+
+| category | formats | notes |
+|----------|---------|-------|
+| documents | PDF, DOCX, PPTX, XLSX | text layer + tables/notes/headers; DOCX comment authors and doc metadata are scanned too |
+| text | txt, md, csv, json, yaml, xml, html, source, .env | utf-8 with replacement fallback |
+| images | png, jpeg, webp, tiff | EXIF (GPS, author, serial) always scanned; pixel OCR when `tesseract` is installed |
+| archives | zip | recursive, with depth / count / size / ratio limits (zip bombs rejected) |
+
+Dispatch is by **magic bytes, not extension**. Long documents are chunked for
+the SLM (Tier 1 and 2 run on the full text so nothing straddling a boundary is
+missed); numbering is request-global so the same entity shares one placeholder
+across pages and chunks. Limits: 25 MB upload, 300 PDF pages, 60 s per file.
+
+### Policy profiles
+
+`secrets_only`, `standard` (default), `strict` (adds health / org keyword terms).
+Every endpoint accepts `{"policy":{"profile","include","exclude"}}`. Set
+`RETURN_SECRET_MAPPING=true` to allow secret originals back in the mapping
+(default withholds them).
+
+```bash
+# redact with a profile and see per-tier counts
+curl -s localhost:8000/redact -d '{"text":"key AKIAIOSFODNN7EXAMPLE for Priya Sharma","policy":{"profile":"standard"}}'
+# upload a document
+curl -s -F file=@report.pdf "localhost:8000/redact_file?profile=strict"
+# list profiles and the full type set
+curl -s localhost:8000/policies
+```
+
+The key guarantee, tested in CI (`proxy/tests/test_canary.py`): plant a secret of
+every Tier 1 type in a chat request and the upstream provider never receives a
+single planted byte. V2 numbers: `results/eval_v2.md`.
+
+## What this does not protect against
+
+- Semantic leakage: "my manager at the Hyderabad office" names a person
+  indirectly; there is no explicit span to redact, so it passes through.
+- Bare human passwords in prose (low entropy, no `key=value` structure) are out
+  of Tier 1 scope, which targets machine-generated secrets with published
+  formats; put them behind a `password=` assignment to catch them.
+- OCR of scanned PDFs and images needs the system `tesseract` binary; without it
+  those pages are skipped with a warning (EXIF is still scanned). Handwriting is
+  unsupported.
+- No true in-place file rebuild yet: output is redacted text, not a re-rendered
+  PDF/DOCX with the original layout (deferred to V3).
+- Streaming chat is emulated (the upstream call is non-streaming and the restored
+  answer is sent as one SSE chunk); incremental cross-chunk restore is future work.
+
+## Tests
+
+```bash
+./run_all.sh          # build + C++ tests + data check + pytest + eval + latency
+ctest --test-dir build --output-on-failure   # C++: parity, tokenizer, stop
+python -m pytest proxy/tests/ -q              # Python: validator/mapping/fallback/
+                                              #         integration/fuzz(10k)/load
+```
+
+## Engine internals
+
+The original ForgeLM build ladder (naive baseline through paged cache) is
+documented in [BENCHMARKS.md](BENCHMARKS.md) and [PROGRESS.md](PROGRESS.md).
+Decode went from ~20 tok/s (naive) to thousands of tok/s via KV-cache and
+hand-written AVX2 kernels, with int4 quantization (~7x smaller weights), a
+paged KV-cache, and continuous batching for concurrent requests. The weight
+format is specified in [docs/WEIGHT_FORMAT.md](docs/WEIGHT_FORMAT.md); the C++
+loader reads all dimensions from the header, so a larger model drops in by
+re-exporting `model.bin`.

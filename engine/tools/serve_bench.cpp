@@ -26,7 +26,7 @@ static double run(const flm::Model& model, int reqs, int n, int max_batch,
     int blocks = max_batch * per_seq_blocks + 4;
     flm::ServeEngine engine(model, tpb, blocks, max_batch);
 
-    vector<future<vector<int>>> futs;
+    vector<future<flm::GenResult>> futs;
     auto t0 = clk::now();
     for (int r = 0; r < reqs; ++r) {
         flm::Request req;
@@ -36,7 +36,7 @@ static double run(const flm::Model& model, int reqs, int n, int max_batch,
         futs.push_back(engine.submit(move(req)));
     }
     long total = 0;
-    for (auto& f : futs) total += (long)f.get().size();
+    for (auto& f : futs) total += (long)f.get().tokens.size();
     double s = chrono::duration<double>(clk::now() - t0).count();
     engine.shutdown();
     printf("  max_batch=%-3d : %d reqs x %d tok = %ld tok in %.3fs = %.1f tok/s aggregate\n",

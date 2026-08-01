@@ -1,6 +1,32 @@
-# Training side (Phase 1). CPU PyTorch is enough; a GPU just trains faster.
-# Install CPU-only torch with:
+# ForgeLM Privacy Firewall - Python dependencies.
+
+# Training (CPU PyTorch is enough; a GPU just trains faster):
 #   pip install torch --index-url https://download.pytorch.org/whl/cpu
 torch>=2.2
 numpy>=1.24
 pyyaml>=6.0
+
+# Firewall proxy (the product):
+fastapi>=0.110
+uvicorn>=0.27
+httpx>=0.27
+python-multipart>=0.0.9   # file uploads (/redact_file)
+
+# V2 universal ingestion (all processed in memory):
+pdfplumber>=0.11          # PDF text layer
+pypdfium2>=4.0            # PDF rasterization for the OCR fallback
+python-docx>=1.1          # DOCX
+python-pptx>=0.6          # PPTX
+openpyxl>=3.1             # XLSX
+Pillow>=10.0              # images + EXIF
+python-magic>=0.4         # magic-byte typing (we also sniff manually)
+# Optional OCR needs the system 'tesseract' binary plus: pytesseract
+# Absent -> scanned pages / images are skipped with a warning, never a crash.
+
+# Tests:
+pytest>=8.0
+piexif>=1.1               # test-only: builds the EXIF GPS fixture
+
+# Eval only (baseline comparison):
+#   pip install presidio-analyzer && python -m spacy download en_core_web_sm
+#   gitleaks (pinned binary) for the secrets-benchmark comparison

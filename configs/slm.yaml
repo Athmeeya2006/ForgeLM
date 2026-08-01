@@ -23,10 +23,13 @@ tokenizer: weights/tokenizer.bin
 val_split: 0.0         # unused in SFT mode (explicit val split)
 
 # --- optim ---
+# Sized to train on CPU in ~3 hours at 6 threads (measured ~3.3 s/step on an
+# i7-13620H). The redaction task is highly templated, so a few thousand steps
+# is enough; val loss on held-out families selects the checkpoint.
 batch_size: 48
 learning_rate: 6.0e-4
-max_iters: 8000
-warmup_iters: 200
+max_iters: 3000
+warmup_iters: 150
 lr_decay: true
 min_lr: 6.0e-5
 weight_decay: 0.1
@@ -36,10 +39,10 @@ beta2: 0.95
 
 # --- eval / logging ---
 eval_interval: 500
-eval_iters: 40
+eval_iters: 20
 log_interval: 100
-sample_interval: 1000
-sample_tokens: 80
+sample_interval: 500
+sample_tokens: 64
 
 # --- system (laptop-safe: 6 of 16 threads, nice'd at launch) ---
 threads: 6

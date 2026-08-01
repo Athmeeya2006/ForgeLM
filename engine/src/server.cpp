@@ -26,7 +26,7 @@ ServeEngine::~ServeEngine() { shutdown(); }
 
 int ServeEngine::blocks_needed(int positions) const { return (positions + tpb_ - 1) / tpb_; }
 
-future<vector<int>> ServeEngine::submit(Request req) {
+future<GenResult> ServeEngine::submit(Request req) {
     auto job = make_shared<Job>();
     job->req = move(req);
     SamplerConfig sc;
@@ -67,8 +67,14 @@ void ServeEngine::loop() {
                 lk.unlock();  // prefill is worker-only work; don't hold the queue lock
                 vector<float> lg = model_.paged_prefill(job->req.prompt, job->seq, pool_);
                 int first = job->sampler->sample(lg.data(), V);
-                job->out.push_back(first);
-                job->cur = first;
+                if (job->is_stop(first)) {
+                    // first generated token is a stop: emit nothing, retire next pass
+                    job->done = true;
+                    job->stop_reason = "stop";
+                } else {
+                    job->out.push_back(first);
+                    job->cur = first;
+                }
                 lk.lock();
                 active_.push_back(move(job));
             }
@@ -79,9 +85,13 @@ void ServeEngine::loop() {
             vector<shared_ptr<Job>> keep;
             keep.reserve(active_.size());
             for (auto& job : active_) {
-                if ((int)job->out.size() >= job->req.max_new || job->seq.len >= bs) {
+                if (job->done || (int)job->out.size() >= job->req.max_new ||
+                    job->seq.len >= bs) {
                     job->seq.free_all(pool_);
-                    job->promise.set_value(job->out);
+                    GenResult r;
+                    r.tokens = move(job->out);
+                    r.stop_reason = job->stop_reason;  // "stop" only if a stop token was hit
+                    job->promise.set_value(move(r));
                 } else {
                     keep.push_back(job);
                 }
@@ -103,12 +113,18 @@ void ServeEngine::loop() {
         vector<float> logits = model_.paged_decode_step(seqs, cur, pool_);
         for (size_t i = 0; i < active_.size(); ++i) {
             int next = active_[i]->sampler->sample(logits.data() + i * V, V);
-            active_[i]->out.push_back(next);
-            active_[i]->cur = next;
+            if (active_[i]->is_stop(next)) {
+                // halt BEFORE emitting the stop token; retire on the next pass
+                active_[i]->done = true;
+                active_[i]->stop_reason = "stop";
+            } else {
+                active_[i]->out.push_back(next);
+                active_[i]->cur = next;
+            }
         }
     }
     // drain on shutdown
-    for (auto& job : active_) { job->seq.free_all(pool_); job->promise.set_value(job->out); }
+    for (auto& job : active_) { job->seq.free_all(pool_); job->promise.set_value({move(job->out), "length"}); }
     lock_guard<mutex> lk(mu_);
     while (!waiting_.empty()) { waiting_.front()->promise.set_value({}); waiting_.pop(); }
 }
@@ -169,6 +185,47 @@ long json_int(const string& s, const string& key, long def) {
     return strtol(s.c_str() + c + 1, nullptr, 10);
 }
 
+// crude boolean: "key": true / false
+bool json_bool(const string& s, const string& key, bool def) {
+    size_t k = s.find("\"" + key + "\"");
+    if (k == string::npos) return def;
+    size_t c = s.find(':', k);
+    if (c == string::npos) return def;
+    size_t t = s.find_first_not_of(" \t\r\n", c + 1);
+    if (t == string::npos) return def;
+    return s.compare(t, 4, "true") == 0;
+}
+
+// extract the string elements of a JSON array value: "key": ["a", "b"]
+vector<string> json_str_array(const string& s, const string& key) {
+    vector<string> out;
+    size_t k = s.find("\"" + key + "\"");
+    if (k == string::npos) return out;
+    size_t lb = s.find('[', k);
+    size_t colon = s.find(':', k);
+    if (lb == string::npos || colon == string::npos || lb < colon) return out;
+    size_t rb = s.find(']', lb);
+    if (rb == string::npos) return out;
+    size_t i = lb + 1;
+    while (i < rb) {
+        size_t q = s.find('"', i);
+        if (q == string::npos || q > rb) break;
+        string val;
+        size_t j = q + 1;
+        for (; j < s.size(); ++j) {
+            char c = s[j];
+            if (c == '\\' && j + 1 < s.size()) {
+                char n = s[++j];
+                val.push_back(n == 'n' ? '\n' : n == 't' ? '\t' : n);
+            } else if (c == '"') break;
+            else val.push_back(c);
+        }
+        out.push_back(val);
+        i = j + 1;
+    }
+    return out;
+}
+
 string json_escape(const string& s) {
     string o;
     for (char c : s) {
@@ -184,7 +241,7 @@ string json_escape(const string& s) {
     return o;
 }
 
-void handle_conn(int fd, ServeEngine* engine) {
+void handle_conn(int fd, ServeEngine* engine, const BPETokenizer* tok) {
     string body;
     bool ok = recv_request(fd, body);
     string resp;
@@ -196,18 +253,29 @@ void handle_conn(int fd, ServeEngine* engine) {
     }
     string prompt = json_str(body, "prompt");
     int max_tokens = (int)json_int(body, "max_tokens", 64);
+    bool greedy = json_bool(body, "greedy", true);
+    vector<string> stops = json_str_array(body, "stop");
 
-    ByteTokenizer tok;
     Request req;
-    req.prompt = tok.encode(prompt);
+    req.prompt = tok->encode_with_specials(prompt);  // recognize <|input|> etc.
     if (req.prompt.empty()) req.prompt.push_back('\n');
     req.max_new = max_tokens;
-    req.temperature = 0.0f;
+    req.temperature = greedy ? 0.0f : 0.8f;
+    // resolve stop strings to token ids (specials, or single-token encodings)
+    for (const string& sstr : stops) {
+        int sid = tok->special_id(sstr);
+        if (sid < 0) {
+            vector<int> enc = tok->encode(sstr);
+            if (enc.size() == 1) sid = enc[0];
+        }
+        if (sid >= 0) req.stop_ids.push_back(sid);
+    }
 
-    vector<int> out = engine->submit(move(req)).get();
-    string text = tok.decode(out);
+    GenResult r = engine->submit(move(req)).get();
+    string text = tok->decode(r.tokens);
     string payload = "{\"text\":\"" + json_escape(text) + "\",\"tokens\":" +
-                          to_string(out.size()) + "}";
+                     to_string(r.tokens.size()) + ",\"stop_reason\":\"" +
+                     r.stop_reason + "\"}";
     resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " +
            to_string(payload.size()) + "\r\n\r\n" + payload;
     ::send(fd, resp.data(), resp.size(), 0);
@@ -216,7 +284,7 @@ void handle_conn(int fd, ServeEngine* engine) {
 
 }  // namespace
 
-int run_http_server(ServeEngine& engine, int port) {
+int run_http_server(ServeEngine& engine, const BPETokenizer& tok, int port) {
     int srv = ::socket(AF_INET, SOCK_STREAM, 0);
     if (srv < 0) { perror("socket"); return 1; }
     int yes = 1;
@@ -227,11 +295,12 @@ int run_http_server(ServeEngine& engine, int port) {
     addr.sin_port = htons((uint16_t)port);
     if (::bind(srv, (sockaddr*)&addr, sizeof(addr)) < 0) { perror("bind"); return 1; }
     if (::listen(srv, 64) < 0) { perror("listen"); return 1; }
-    printf("ForgeLM server listening on :%d  (POST /generate {\"prompt\":..,\"max_tokens\":N})\n", port);
+    printf("ForgeLM server listening on :%d  (POST /generate "
+           "{\"prompt\":..,\"max_tokens\":N,\"greedy\":true,\"stop\":[..]})\n", port);
     while (true) {
         int cfd = ::accept(srv, nullptr, nullptr);
         if (cfd < 0) continue;
-        thread(handle_conn, cfd, &engine).detach();
+        thread(handle_conn, cfd, &engine, &tok).detach();
     }
     return 0;
 }

@@ -28,6 +28,11 @@ env/
 # -- Datasets (regenerate: `python tools/gen_sample.py`; or download TinyStories) --
 /data/
 
+# -- Seeded secrets corpus (format-valid synthetic secrets; trips provider
+#    secret scanners. Generated artifact, regenerate: `python tools/make_secrets_corpus.py`) --
+/proxy/tests/data/secrets_corpus.txt
+/proxy/tests/data/secrets_truth.json
+
 # -- Exported weights / generated binaries --
 /weights/
 *.bin
