@@ -1,0 +1,8 @@
+# India Digital Personal Data Protection Act 2023.
+# Personal data = any data about an identifiable individual, so on top of the
+# standard identifiers (Aadhaar, PAN, IFSC, UPI, +91 phones, names, addresses)
+# this masks quasi-identifiers ("the branch manager of the Andheri SBI branch
+# who defaulted on his loan").
+profile: dpdp
+style: pseudonym          # keep Indian names/phones looking Indian upstream
+block: [PRIVATE_KEY]

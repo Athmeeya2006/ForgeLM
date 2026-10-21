@@ -12,7 +12,7 @@ def test_policies_endpoint(client):
     r = client.get("/policies")
     assert r.status_code == 200
     body = r.json()
-    assert set(body["profiles"]) == {"secrets_only", "standard", "strict"}
+    assert {"secrets_only", "standard", "strict"} <= set(body["profiles"])
     assert "API_KEY" in body["tiers"]["secret"]
     assert "NAME" in body["tiers"]["contextual"]
 

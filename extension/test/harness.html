@@ -1,0 +1,100 @@
+<!doctype html>
+<html><head><meta charset="utf-8"><title>extension harness</title>
+<link rel="stylesheet" href="../content.css"></head>
+<body>
+<!-- mock chat UI: a contenteditable composer, a textarea composer, a send button -->
+<div id="ce" contenteditable="true" style="border:1px solid #888;min-height:40px"></div>
+<textarea id="ta"></textarea>
+<button id="send" aria-label="Send message">Send</button>
+<div id="chat"></div>
+<pre id="result">running</pre>
+<script>
+// stub of the extension runtime: what background.js would answer
+let offline = false, sends = 0;
+document.getElementById("send").addEventListener("click", () => { sends++; });
+// like a real chat app: Enter in a composer sends (bubble phase)
+for (const id of ["ce", "ta"]) document.getElementById(id).addEventListener("keydown", (e) => {
+  if (e.key === "Enter" && !e.shiftKey) { e.preventDefault(); sends++; }
+});
+// like the firewall with a session_id: same value, same placeholder, across calls
+const seen = {}, mapping = {};
+let next = 1;
+function fakeRedact(text) {
+  let n = 0;
+  const red = text.replace(/[\w.]+@[\w.]+\.\w+/g, (m) => {
+    n++;
+    if (!seen[m]) { seen[m] = "[EMAIL_" + next++ + "]"; mapping[seen[m]] = m; }
+    return seen[m];
+  });
+  return { ok: true, redacted: red, counts: n ? { EMAIL: n } : {}, mapping: { ...mapping }, engine: "fallback" };
+}
+window.chrome = {
+  runtime: { sendMessage: (msg, cb) => setTimeout(() => {
+    if (msg.type === "settings") return cb({ enabled: true, blockWhenOffline: true, reviewBeforeSend: true, restoreReplies: true, style: "placeholder", profile: "standard" });
+    if (msg.type === "redact") return cb(offline ? { ok: false, error: "connection refused" } : fakeRedact(msg.text));
+    cb({ ok: false });
+  }, 5) },
+  storage: { onChanged: { addListener() {} } },
+};
+// claude.ai-style selectors for this mock page
+window.FORGELM_TEST_SITE = { composer: ["#ce", "#ta"], send: ["#send"] };
+</script>
+<script src="../sites.js"></script>
+<script>forgelmSite = () => window.FORGELM_TEST_SITE;</script>
+<script src="../content.js"></script>
+<script>
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const results = [];
+const check = (name, cond, detail) => results.push((cond ? "PASS " : "FAIL ") + name + (cond ? "" : "  got: " + JSON.stringify(detail)));
+function paste(el, text) {
+  el.focus();
+  const dt = new DataTransfer();
+  dt.setData("text/plain", text);
+  el.dispatchEvent(new ClipboardEvent("paste", { clipboardData: dt, bubbles: true, cancelable: true }));
+}
+function enter(el) {
+  el.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", code: "Enter", bubbles: true, cancelable: true }));
+}
+(async () => {
+  await wait(50);
+  const ce = document.getElementById("ce"), ta = document.getElementById("ta");
+
+  paste(ce, "mail priya@x.com now");
+  await wait(80);
+  check("paste is redacted before it lands", ce.innerText.trim() === "mail [EMAIL_1] now", ce.innerText);
+
+  ta.focus(); ta.value = "send bob@y.org the file";
+  enter(ta);
+  await wait(80);
+  check("send with PII: composer replaced", ta.value === "send [EMAIL_2] the file", ta.value);
+  check("send with PII: held for review", sends === 0, sends);
+  enter(ta);
+  await wait(80);
+  check("second Enter after review sends", sends === 1, sends);
+
+  ta.value = "nothing sensitive here";
+  enter(ta);
+  await wait(80);
+  check("clean text is sent immediately", sends === 2, sends);
+
+  const reply = document.createElement("p");
+  reply.textContent = "Sure, I wrote to [EMAIL_2] and cc'd [EMAIL_1].";
+  document.getElementById("chat").appendChild(reply);
+  await wait(120);
+  check("reply placeholders restored locally", reply.textContent === "Sure, I wrote to bob@y.org and cc'd priya@x.com.", reply.textContent);
+  ta.value = "typing [EMAIL_1] here";
+  await wait(120);
+  check("composer is never rewritten by restore", ta.value === "typing [EMAIL_1] here", ta.value);
+
+  offline = true;
+  ce.innerHTML = "";
+  paste(ce, "secret priya@x.com");
+  await wait(80);
+  check("offline: paste blocked (fail closed)", ce.innerText.trim() === "", ce.innerText);
+  const toast = document.querySelector(".forgelm-toast");
+  check("offline: user is told why", !!toast && /unreachable/.test(toast.textContent), toast && toast.textContent);
+
+  document.getElementById("result").textContent = results.join("\n") + "\nDONE";
+})();
+</script>
+</body></html>

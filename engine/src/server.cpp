@@ -284,19 +284,26 @@ void handle_conn(int fd, ServeEngine* engine, const BPETokenizer* tok) {
 
 }  // namespace
 
-int run_http_server(ServeEngine& engine, const BPETokenizer& tok, int port) {
+int run_http_server(ServeEngine& engine, const BPETokenizer& tok, int port,
+                    const std::string& host) {
     int srv = ::socket(AF_INET, SOCK_STREAM, 0);
     if (srv < 0) { perror("socket"); return 1; }
     int yes = 1;
     ::setsockopt(srv, SOL_SOCKET, SO_REUSEADDR, &yes, sizeof(yes));
     sockaddr_in addr{};
     addr.sin_family = AF_INET;
-    addr.sin_addr.s_addr = INADDR_ANY;
+    // loopback by default: the firewall is the only intended client, and the
+    // engine has no auth. Pass --host 0.0.0.0 to expose it deliberately.
+    if (::inet_pton(AF_INET, host.c_str(), &addr.sin_addr) != 1) {
+        fprintf(stderr, "bad --host %s\n", host.c_str());
+        return 1;
+    }
     addr.sin_port = htons((uint16_t)port);
     if (::bind(srv, (sockaddr*)&addr, sizeof(addr)) < 0) { perror("bind"); return 1; }
     if (::listen(srv, 64) < 0) { perror("listen"); return 1; }
-    printf("ForgeLM server listening on :%d  (POST /generate "
-           "{\"prompt\":..,\"max_tokens\":N,\"greedy\":true,\"stop\":[..]})\n", port);
+    printf("ForgeLM server listening on %s:%d  (POST /generate "
+           "{\"prompt\":..,\"max_tokens\":N,\"greedy\":true,\"stop\":[..]})\n",
+           host.c_str(), port);
     while (true) {
         int cfd = ::accept(srv, nullptr, nullptr);
         if (cfd < 0) continue;

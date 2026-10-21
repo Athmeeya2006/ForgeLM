@@ -1,0 +1,11 @@
+# Coding assistants (Claude Code, Cursor, Continue, Aider, Copilot-style tools).
+# Masks secrets and contact / financial / government identifiers that end up
+# in .env files, logs, fixtures and stack traces. Does NOT guess names, IPs,
+# dates or numeric ids inside source code, so the model still sees your code.
+profile: coding
+style: placeholder
+allow_patterns:
+  - '@example\.(com|org|net)$'
+  - '@users\.noreply\.github\.com$'
+  - '^noreply@'
+block: [PRIVATE_KEY]

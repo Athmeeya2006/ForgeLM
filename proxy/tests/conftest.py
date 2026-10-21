@@ -31,6 +31,14 @@ def _valid_redaction(text: str) -> str:
     return "".join(out)
 
 
+class SSE:
+    """Stub payload: stream these raw chunks as text/event-stream, one write
+    (and flush) per chunk, so chunk boundaries reach the proxy as sent."""
+
+    def __init__(self, chunks):
+        self.chunks = list(chunks)
+
+
 class _Stub:
     """A controllable HTTP stub. `handler(method, path, body_dict)` returns
     (status, dict_or_text). Swap `.handler` per test."""
@@ -54,7 +62,17 @@ class _Stub:
                     body = {}
                 stub.last_headers = {k.lower(): v for k, v in self.headers.items()}
                 stub.last_raw = raw
+                stub.last_path = self.path
                 status, payload = stub.handler(self.command, self.path, body)
+                if isinstance(payload, SSE):
+                    self.send_response(status)
+                    self.send_header("Content-Type", "text/event-stream")
+                    self.send_header("Connection", "close")
+                    self.end_headers()
+                    for ch in payload.chunks:
+                        self.wfile.write(ch.encode() if isinstance(ch, str) else ch)
+                        self.wfile.flush()
+                    return
                 if isinstance(payload, (dict, list)):
                     data = json.dumps(payload).encode()
                     ctype = "application/json"
@@ -79,6 +97,7 @@ class _Stub:
 
     def stop(self):
         self._server.shutdown()
+        self._server.server_close()     # refuse connections, do not hang
 
 
 def _extract_input(prompt: str) -> str:
@@ -126,8 +145,13 @@ def client(stub_engine, stub_upstream):
     A.engine = EngineClient(base_url=stub_engine.url, timeout_s=5.0)
     A.settings.upstream_base_url = stub_upstream.url
     A.settings.upstream_api_key = ""     # use incoming Authorization
-    # reset metrics between tests
+    A.settings.anthropic_base_url = stub_upstream.url
+    A.settings.anthropic_api_key = ""
+    # reset metrics, the detection cache and sessions between tests
     A.metrics.__init__()
+    from proxy.redactor import CACHE
+    CACHE.clear()
+    A.sessions._d.clear()
     c = TestClient(A.app, raise_server_exceptions=False)
     c._stub_engine = stub_engine
     c._stub_upstream = stub_upstream

@@ -41,11 +41,18 @@ _ADDR_US = re.compile(
     r"(?:St|Ave|Rd|Blvd|Ln|Dr|Way|Ct|Pl|Ter)\.?,?\s*"
     r"[A-Z][A-Za-z]+,?\s*[A-Z]{2}\s*\d{5}")
 _ADDR_IN = re.compile(r"\b\d{1,4},\s*[A-Za-z0-9 ]+?,\s*[A-Za-z]+\s+\d{6}\b")
+# digit lookarounds: a phone never starts or ends inside a longer digit run
+# (order ids, timestamps), which previously yielded "[PHONE_1]2"
 _PHONE = re.compile(
-    r"(?:\+?91[-\s]?)?0?[6-9]\d{4}[-\s]?\d{5}"          # Indian 10-digit
-    r"|(?:\+?1[-\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4}")  # US
+    r"(?<![\d])(?:(?:\+?91[-\s]?)?0?[6-9]\d{4}[-\s]?\d{5}"          # Indian 10-digit
+    r"|(?:\+?1[-\s]?)?\(?\d{3}\)?[-.\s]?\d{3}[-.\s]?\d{4})(?![\d])")  # US
 _DOB = re.compile(r"\b\d{1,4}[-/]\d{1,2}[-/]\d{1,4}\b")
 _ACCOUNT = re.compile(r"\b\d{9,12}\b")
+# a number explicitly introduced as an account is an account, even when its
+# shape (10 digits) would also pass for a phone; runs before PHONE
+_ACCOUNT_KW = re.compile(
+    r"\b(?:a/c|acct|account)(?:\s+(?:no|num|number|#))?\.?\s*[:#]?\s*"
+    r"(\d{9,18})(?!\d)", re.I)
 _NAME = re.compile(r"\b[A-Z][a-z]+ [A-Z][a-z]+\b")
 # Capitalized words that are NOT names but often start sentences or precede one,
 # so the best-effort bigram detector does not grab "Contact Priya" etc.
@@ -56,6 +63,8 @@ _NAME_STOP = {
     "Kindly", "Urgent", "Support", "New", "For", "Per", "Our", "Your", "My",
     "We", "It", "As", "On", "In", "At", "Reminder", "Attn", "Subject",
     "Fraud", "Alert", "Patient", "Applicant", "Employee", "Customer",
+    "Dr", "Mr", "Mrs", "Ms", "Mx", "Prof", "Pt", "Sir", "Smt", "Shri", "Sri",
+    "Later", "Today", "Yesterday", "Tomorrow", "Also", "Then", "When", "If",
     "Order", "Ticket", "Invoice", "Account", "Loan", "Meeting", "January",
     "February", "March", "April", "May", "June", "July", "August",
     "September", "October", "November", "December", "Monday", "Tuesday",
@@ -86,7 +95,15 @@ def _name_matches(text):
 
 # ---- Tier 2 additions (V2 Section 2.2): rigid-format identifiers ----------
 _IPV4 = re.compile(r"\b(?:\d{1,3}\.){3}\d{1,3}\b")
-_IPV6 = re.compile(r"\b(?:[0-9A-Fa-f]{1,4}:){2,7}[0-9A-Fa-f]{1,4}\b|\b(?:[0-9A-Fa-f]{1,4}:){1,7}:\b")
+# IPv6 needs all 8 groups or a "::" compression: a bare "10:00:01" (a log
+# timestamp) or "12:30" is never an address
+_H = r"[0-9A-Fa-f]{1,4}"
+_IPV6 = re.compile(
+    r"(?<![\w:])(?:"
+    r"(?:" + _H + r":){7}" + _H +
+    r"|(?:" + _H + r":){1,7}:(?:" + _H + r"(?::" + _H + r"){0,5})?"
+    r"|::(?:" + _H + r"(?::" + _H + r"){0,6})"
+    r")(?![\w:])")
 _MAC = re.compile(r"\b(?:[0-9A-Fa-f]{2}[:-]){5}[0-9A-Fa-f]{2}\b")
 _IMEI = re.compile(r"\b\d{15}\b")
 _IBAN = re.compile(r"\b[A-Z]{2}\d{2}[A-Z0-9]{11,30}\b")
@@ -131,6 +148,11 @@ def _iban_ok(m) -> bool:
         return False
 
 
+def _find_group(regex, text, group=1):
+    for m in regex.finditer(text):
+        yield m.start(group), m.end(group), m.group(group)
+
+
 def _find(regex, text, extra=None):
     for m in regex.finditer(text):
         if extra is None or extra(m):
@@ -171,6 +193,7 @@ def detect(text: str, include_names: bool = True) -> list:
         ("PASSPORT", _find(_PASSPORT, text)),
         ("ADDRESS", _find(_ADDR_US, text)),
         ("ADDRESS", _find(_ADDR_IN, text)),
+        ("ACCOUNT", _find_group(_ACCOUNT_KW, text)),
         ("PHONE", _find(_PHONE, text)),
         ("DOB", _find(_DOB, text)),
         ("PLATE", _find(_PLATE, text)),

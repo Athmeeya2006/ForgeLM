@@ -427,11 +427,15 @@ vector<float> Model::paged_prefill(const vector<int>& tokens,
         lin(proj.data(), ffg.data(), w.w_down, ql ? &ql->w_down : nullptr, nullptr, Lp, H, C);
         for (size_t i = 0; i < (size_t)Lp * C; ++i) x[i] += proj[i];
     }
-    rmsnorm(x.data(), x.data(), rms_f_w_, Lp, C, cfg_.rms_eps);
-    vector<float> logits((size_t)Lp * V);
-    lin(logits.data(), x.data(), wte_, quantized_ ? &q_wte_ : nullptr, nullptr, Lp, C, V);
+    // only the last position's logits are returned: final norm + lm_head on
+    // that row alone (both are row-wise, so the row is identical) instead of
+    // Lp x V logits that were thrown away (~23% of prefill FLOPs at Lp=146)
+    float* last = x.data() + (size_t)(Lp - 1) * C;
+    rmsnorm(last, last, rms_f_w_, 1, C, cfg_.rms_eps);
+    vector<float> logits((size_t)V);
+    lin(logits.data(), last, wte_, quantized_ ? &q_wte_ : nullptr, nullptr, 1, C, V);
     seq.len = p0 + Lp;
-    return vector<float>(logits.begin() + (size_t)(Lp - 1) * V, logits.end());
+    return logits;
 }
 
 vector<float> Model::paged_decode_step(const vector<PagedSequence*>& seqs,

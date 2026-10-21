@@ -3,9 +3,9 @@
 p50/p95 for 100 / 500 / 2000-char inputs (200 requests each, single stream),
 plus 16-way concurrent aggregate throughput. Requires the firewall running:
 
-    uvicorn proxy.app:app --port 8000 &
+    uvicorn proxy.app:app --port 8080 &
     ./build/server --weights weights/model.bin --tokenizer weights/tokenizer.bin &
-    python eval/run_latency.py --url http://127.0.0.1:8000
+    python eval/run_latency.py --url http://127.0.0.1:8080
 
 Records the CPU model next to the numbers (acceptance gate 5).
 """
@@ -66,7 +66,7 @@ def throughput(url, text, concurrency, total):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--url", default="http://127.0.0.1:8000")
+    ap.add_argument("--url", default="http://127.0.0.1:8080")
     ap.add_argument("--reps", type=int, default=200)
     ap.add_argument("--out", default="results/latency.md")
     args = ap.parse_args()

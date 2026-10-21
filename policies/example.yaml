@@ -1,0 +1,32 @@
+# ForgeLM policy-as-code. Point the firewall at it:
+#   FIREWALL_POLICY_FILE=policies/example.yaml forge-firewall
+#   forge-firewall --policy policies/example.yaml
+# An invalid file stops the firewall from starting (it never silently weakens).
+
+# Base profile: secrets_only | coding | logs | standard | dpdp | hipaa | legal | strict
+profile: standard
+
+# Fine-tune the profile's types (see GET /policies for the full list).
+include: [IP]
+exclude: []
+
+# Replacement style: placeholder ([NAME_1]) | pseudonym (realistic stand-ins)
+#                    | hash ([EMAIL:3fa9c2b1]) | block (irreversible)
+style: placeholder
+
+# Values that are never redacted (exact match) ...
+allow_values:
+  - support@acme.com
+# ... or that match a regex (Python syntax).
+allow_patterns:
+  - '@example\.(com|org|net)$'
+  - '^127\.0\.0\.1$'
+
+# Organisation-confidential terms, redacted as CUSTOM wherever they appear.
+custom_terms:
+  - Project Falcon
+
+# Types that make the firewall REFUSE the request (403) instead of masking and
+# forwarding it. Clients cannot override this list.
+block:
+  - PRIVATE_KEY

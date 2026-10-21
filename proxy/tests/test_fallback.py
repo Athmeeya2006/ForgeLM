@@ -61,3 +61,16 @@ def test_nonoverlapping_and_ordered():
     assert starts == sorted(starts)
     for a, b in zip(ents, ents[1:]):
         assert a["end"] <= b["start"]
+
+
+def test_keyword_account_beats_phone_shape():
+    # a 10-digit number introduced as an account is an ACCOUNT, not a PHONE
+    from proxy import fallback
+    for text, val in (("bank account 0324005679.", "0324005679"),
+                      ("A/C No: 9428824860 GST", "9428824860"),
+                      ("acct #19777319696", "19777319696")):
+        ents = fallback.detect(text)
+        assert [(e["type"], e["value"]) for e in ents] == [("ACCOUNT", val)], ents
+    # without the keyword the same shape stays a phone
+    ents = fallback.detect("call 9428824860 today")
+    assert [e["type"] for e in ents] == ["PHONE"]

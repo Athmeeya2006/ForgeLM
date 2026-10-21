@@ -1,0 +1,33 @@
+.forgelm-toast {
+  position: fixed;
+  right: 16px;
+  bottom: 16px;
+  max-width: min(420px, calc(100vw - 32px));
+  z-index: 2147483647;
+  padding: 10px 14px;
+  border-radius: 10px;
+  font: 13px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  color: #ffffff;
+  background: #000000;
+  border: 1px solid #2a2a2a;
+  border-left: 4px solid #4cc38a;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.25);
+  opacity: 0;
+  transform: translateY(8px);
+  transition: opacity 0.15s, transform 0.15s;
+  pointer-events: none;
+}
+.forgelm-toast.forgelm-show {
+  opacity: 1;
+  transform: none;
+}
+.forgelm-toast[data-kind="warn"] {
+  border-left-color: #ffb84d;
+}
+.forgelm-toast[data-kind="error"] {
+  border-left-color: #ff6b74;
+}
+.forgelm-restored {
+  text-decoration: underline dotted rgba(31, 111, 67, 0.7);
+  text-underline-offset: 3px;
+}

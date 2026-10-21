@@ -1,0 +1,19 @@
+# Example GitHub Actions job for YOUR repository: fail a pull request that
+# adds secrets or personal data (customer emails in fixtures, keys in configs).
+# Copy to .github/workflows/pii-gate.yml.
+name: PII gate
+on: [pull_request]
+jobs:
+  scan-diff:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with: { fetch-depth: 0 }
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.12" }
+      - run: pip install "forgelm-firewall @ git+https://github.com/Athmeeya2006/ForgeLM"
+      - name: Scan only the added lines
+        run: |
+          git diff --unified=0 origin/${{ github.base_ref }}...HEAD \
+            | grep '^+' | grep -v '^+++' \
+            | forge-redact --profile coding --style placeholder --stats --fail-on-find > /dev/null

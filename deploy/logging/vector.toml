@@ -1,0 +1,14 @@
+# Vector: read a log file through forge-redact, ship only the scrubbed lines.
+# Requires forge-redact on PATH (pip install forgelm-firewall).
+[sources.app_scrubbed]
+type = "exec"
+mode = "streaming"
+command = ["sh", "-c", "tail -n0 -F /var/log/app/app.log | forge-redact --profile logs"]
+
+[sources.app_scrubbed.streaming]
+respawn_on_exit = true
+
+[sinks.out]
+type = "console"            # replace with your real sink (loki, s3, ...)
+inputs = ["app_scrubbed"]
+encoding.codec = "text"

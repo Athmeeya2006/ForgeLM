@@ -36,3 +36,56 @@ jobs:
           python-version: "3.11"
       - name: Byte-compile train/ and tools/
         run: python -m compileall -q train tools
+
+  firewall-tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install firewall deps (no torch needed)
+        run: |
+          sudo apt-get update && sudo apt-get install -y libmagic1
+          pip install -r requirements-firewall.txt pytest piexif
+      - name: Seeded secrets corpus
+        run: python tools/make_secrets_corpus.py
+      - name: "pytest (fuzz at 1000 cases in CI; run_all.sh runs the full 10k)"
+        env:
+          FUZZ_N: "1000"
+        run: python -m pytest proxy/tests -q
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: "Build image (portable -march; no weights means regex + secrets mode)"
+        run: docker build -t forgelm/firewall:ci .
+      - name: Smoke test
+        run: |
+          docker run -d --name fw -p 8080:8080 forgelm/firewall:ci
+          for i in $(seq 1 30); do curl -sf localhost:8080/health && break; sleep 1; done
+          out=$(curl -s -X POST localhost:8080/redact -H 'content-type: application/json' \
+                -d '{"text":"mail priya@acme.com key AKIAIOSFODNN7EXAMPLE"}')
+          echo "$out"
+          echo "$out" | grep -q '\[EMAIL_1\]'
+          echo "$out" | grep -q '\[API_KEY_1\]'
+          echo "mail priya@acme.com" | docker exec -i fw forge-redact | grep -q 'EMAIL:'
+
+  extension:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Syntax-check the browser extension
+        run: |
+          for f in extension/*.js; do node --check "$f"; done
+          python3 -c "import json; json.load(open('extension/manifest.json'))"
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Behaviour tests (content script in headless Chrome, background vs live firewall)
+        run: |
+          pip install -r requirements-firewall.txt
+          python -m uvicorn proxy.app:app --port 8080 &
+          for i in $(seq 1 30); do curl -sf localhost:8080/health && break; sleep 1; done
+          bash extension/test/run.sh http://127.0.0.1:8080

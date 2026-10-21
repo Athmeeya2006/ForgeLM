@@ -1,0 +1,42 @@
+# Scrub application logs BEFORE any shipper sees them.
+#
+# The app writes to an emptyDir it shares with the sidecar; the sidecar runs
+# forge-redact (offline: secrets + structured identifiers, no model, no
+# network) and writes the scrubbed copy to a second emptyDir. Point your log
+# shipper (Fluent Bit, Vector, Promtail, ...) at /var/log/scrubbed ONLY.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api
+spec:
+  replicas: 1
+  selector: { matchLabels: { app: api } }
+  template:
+    metadata: { labels: { app: api } }
+    spec:
+      containers:
+        - name: api
+          image: your-registry/api:latest
+          volumeMounts:
+            - { name: raw-logs, mountPath: /var/log/app }
+        - name: forge-redact
+          image: forgelm/firewall:latest
+          command: ["sh", "-c"]
+          args:
+            - >-
+              touch /var/log/app/app.log &&
+              tail -n0 -F /var/log/app/app.log
+              | forge-redact --profile logs --style hash
+              >> /var/log/scrubbed/app.log
+          env:
+            - name: FIREWALL_HASH_KEY
+              valueFrom: { secretKeyRef: { name: forgelm, key: hash-key } }
+          resources:
+            requests: { cpu: 50m, memory: 64Mi }
+            limits: { cpu: 500m, memory: 256Mi }
+          volumeMounts:
+            - { name: raw-logs, mountPath: /var/log/app, readOnly: true }
+            - { name: scrubbed-logs, mountPath: /var/log/scrubbed }
+      volumes:
+        - { name: raw-logs, emptyDir: {} }
+        - { name: scrubbed-logs, emptyDir: {} }

@@ -1,0 +1,57 @@
+# GPU (Ada) recipe for the SAME model as configs/slm.yaml.
+# Architecture is unchanged on purpose: same weight format, same C++ engine,
+# same int4 space budget. What changes is the training budget: ~7x more
+# steps at a larger batch on ~5x more (procedurally varied) data, which is
+# what the v1/v2 runs lacked (v1 memorised templates; v2 on CPU was capped
+# at 3000 steps). Run with tools/train_ada.sh.
+# PII-redaction SLM - the real model. Llama-style v2 (RoPE/RMSNorm/SwiGLU),
+# SFT with loss masked to the redacted-target region. Sized to (a) fit the
+# space budget after int4 (<=15 MiB) and (b) CPU-train on a laptop in a couple
+# hours with threads capped so the machine stays cool and usable.
+#
+# Params ~ V*C + L*(4C^2 + 3*H*C) with V=4096 C=288 L=6 H=768:
+#   embed 4096*288 = 1.18M, per-layer ~1.66M x6 = 9.9M  -> ~11M total.
+
+# --- model (v2) ---
+n_layer: 6
+n_head: 6
+n_embd: 288            # divisible by n_head; head_dim=48 (even, ok for rope)
+block_size: 256
+ffn_hidden: 768        # ~= round(8*288/3)=768
+dropout: 0.0
+rms_eps: 1.0e-5
+rope_theta: 10000.0
+
+# --- data (SFT: packed tokens + loss mask from prepare_pii.py) ---
+sft: true
+data_prefix: data/pii
+tokenizer: weights/tokenizer.bin
+val_split: 0.0         # unused in SFT mode (explicit val split)
+
+# --- optim ---
+# Sized to train on CPU in ~3 hours at 6 threads (measured ~3.3 s/step on an
+# i7-13620H). The redaction task is highly templated, so a few thousand steps
+# is enough; val loss on held-out families selects the checkpoint.
+batch_size: 128
+learning_rate: 6.0e-4
+max_iters: 20000
+warmup_iters: 500
+lr_decay: true
+min_lr: 6.0e-5
+weight_decay: 0.1
+grad_clip: 1.0
+beta1: 0.9
+beta2: 0.95
+
+# --- eval / logging ---
+eval_interval: 1000
+eval_iters: 20
+log_interval: 100
+sample_interval: 2000
+sample_tokens: 64
+
+# --- system (GPU; threads only affects the CPU-side data loader) ---
+threads: 6
+seed: 1337
+device: cuda
+out_dir: ckpt_ada

@@ -59,3 +59,36 @@ threads matmuls above `kThreadMinWork` (1<<18 elems), keeping decode serial-AVX2
 Threads are kept for where they pay off: larger models and Phase 7 continuous
 batching (multiple requests -> wide matmuls). int4 `matmul_q4` does benefit from
 threads (more work/element) but int4 is the memory track, not the speed headline.
+
+| 2026-10-22 | space budget | 13th Gen Intel(R) Core(TM) i7-13620H | L6 C288 H768 V4096 T256 | 7.16M params | model.bin 27.3 MiB, int4 weights 4.26 MiB | engine RSS f32 87.2/87.7 MiB, int4 91.5/92.0 MiB (idle/peak @ 16 concurrent) | `python tools/space_budget.py` |
+
+### 2026-10-22: prefill + decode tuning for the 7.16M PII model (i7-13620H, float32, greedy)
+
+Workload: the 500-char latency input from `eval/run_latency.py` (146 prompt
+tokens), plus a tiny prompt for decode-only. Correctness gate: parity unchanged
+(max|delta| 5.245e-06, cached-vs-naive 0) and 200/200 greedy outputs on
+`data/pii_test.jsonl` byte-identical between the old and new binaries.
+
+| Change | Prefill 146 tok, p50 | Full /generate 500c, p50 | Decode 33 tok, p50 | Speedup |
+|---|---|---|---|---|
+| baseline (HEAD: per-row OpenMP region, all-position logits) | 331.4 ms | 462.2 ms | n/a | 1.0x |
+| one parallel region per matmul over output blocks + last-row-only logits | 84.0 ms | 193.9 ms | 60.4 ms | prefill 3.9x, full 2.4x |
+| + kThreadMinWork 1<<16, OMP_NUM_THREADS=4 | 67.6 ms | 158.6 ms | 32.9 ms | full 2.9x vs baseline |
+
+Thread sweep (40 interleaved reps each, p50 / p95):
+
+| config | decode 33 tok | prefill 500c | full 500c |
+|---|---|---|---|
+| 1<<18, 4 thr | 47.0 / 74.8 | 67.2 / 88.5 | 181.6 / 286.6 |
+| 1<<18, 16 thr | 60.4 / 78.4 | 64.6 / 73.0 | 199.9 / 225.9 |
+| 1<<16, 4 thr | 32.9 / 46.2 | 67.6 / 84.7 | 158.6 / 228.5 |
+| 1<<16, 16 thr | 48.1 / 59.3 | 61.9 / 77.7 | 200.2 / 261.3 |
+
+Negative result, recorded: int4 (group 32) decode is SLOWER than float32 on
+this model (33 tokens: 273.7 ms vs 115.5 ms, same session): `matmul_q4`
+dequantizes each weight row on every call. int4 is a size win only (4.26 MiB
+vs 27.3 MiB), not a speed win.
+
+Firewall side (not engine): a fresh TCP connection per engine call cost ~31 ms
+(35.3 ms vs 3.8 ms keep-alive for a 1-token request); `EngineClient` now keeps
+a pooled connection, and caps max_tokens at 1.25x the input tokens + 16.

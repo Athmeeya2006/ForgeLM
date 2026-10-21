@@ -17,6 +17,29 @@ hallucinating model can never silently corrupt or leak text.
 Redacted types: `NAME, PHONE, EMAIL, ADDRESS, ACCOUNT, CARD, SSN, DOB, ID`
 (ID covers Aadhaar, PAN, IFSC). Western and Indian formats are both supported.
 
+Live demo (pattern tiers only, runs in the cloud, do not paste real data):
+https://forgelm-firewall.vercel.app
+
+## Where it plugs in
+
+| Where data leaks | How the firewall sits in front of it |
+|---|---|
+| Coding assistants | Claude Code / Anthropic SDK: `ANTHROPIC_BASE_URL=http://127.0.0.1:8080`. Continue, Aider, OpenAI SDKs: `OPENAI_BASE_URL=http://127.0.0.1:8080/v1`. Tool results (`.env` files, stack traces) are redacted too; streams are restored chunk by chunk. |
+| ChatGPT / Claude / Gemini web UIs | Browser extension in `extension/`: pastes and sends are redacted locally first; replies show your originals again, on your device only. |
+| Logs | `kubectl logs -f deploy/api \| forge-redact`, a Kubernetes sidecar, Vector / Fluent Bit configs, `POST /v1/scrub`. Stable `[EMAIL:3fa9c2b1]` tokens keep logs debuggable. |
+| Pull requests | `forge-redact --fail-on-find` as a CI gate against keys and personal data in diffs. |
+| Documents | `POST /redact_file` and the web UI: PDF, DOCX, PPTX, XLSX, images, in memory. |
+
+Regulated profiles: `dpdp` (India DPDP Act 2023, incl. quasi-identifiers such
+as "the CFO of Acme who had the heart attack"), `hipaa` (Safe Harbor: MRN,
+health plan ids, dates, ZIPs, ages over 89, ...), `legal` (eDiscovery). Styles:
+`[NAME_1]` placeholders, realistic `pseudonym` stand-ins that keep locale and
+format (so the cloud model answers better), keyed `hash` tokens, or
+irreversible `block`. Policy-as-code YAML (`policies/`), allowlists, block
+rules (refuse instead of forward), and a hash-only audit log.
+
+Full guide: [docs/INTEGRATIONS.md](docs/INTEGRATIONS.md).
+
 ## Why this design
 
 - The token generation (the latency-critical, "from scratch" part) stays in the
@@ -31,45 +54,62 @@ Redacted types: `NAME, PHONE, EMAIL, ADDRESS, ACCOUNT, CARD, SSN, DOB, ID`
 
 Full spec and design decisions: [CLAUDE.md](CLAUDE.md), [DECISIONS.md](DECISIONS.md).
 
-## Quickstart (three commands)
+## Quickstart
 
 ```bash
-# 1. build the C++ engine
+# one container: C++ engine + firewall on http://127.0.0.1:8080
+docker build -t forgelm/firewall . && docker run --rm -p 8080:8080 forgelm/firewall
+# (or, with a persistent audit log and the coding policy)
+docker compose -f deploy/docker-compose.yml up -d
+
+# or ONE file, no Python install (engine + weights + firewall bundled; Linux x86_64)
+bash tools/build_binary.sh            # -> dist/forgelm-linux-x86_64 (needs PyInstaller at build time)
+./dist/forgelm-linux-x86_64           # http://127.0.0.1:8080 ; `... redact < app.log` filters stdin
+
+# or natively
 cmake -B build -DCMAKE_BUILD_TYPE=Release && cmake --build build -j
+pip install -e .                      # adds forge-firewall and forge-redact
+forge-firewall                        # starts build/server + the proxy, opens :8080
+```
 
-# 2. start the inference engine (serves POST /generate)
-./build/server --weights weights/model.bin --tokenizer weights/tokenizer.bin --port 8080
+Then open http://127.0.0.1:8080 for the side-by-side UI (original / what the
+cloud sees / what you get back), or point a tool at it (table above).
 
-# 3. start the firewall (OpenAI-compatible proxy)
-.venv/bin/python -m uvicorn proxy.app:app --port 8000
+Manual three-process form (what `forge-firewall` does for you):
+
+```bash
+./build/server --weights weights/model.bin --tokenizer weights/tokenizer.bin --port 8081
+ENGINE_URL=http://127.0.0.1:8081 python -m uvicorn proxy.app:app --port 8080
 ```
 
 ## API
 
 ```bash
 # redact one blob of text
-curl -s localhost:8000/redact -d '{"text":"Contact Priya Sharma at +91 98765 43210"}'
+curl -s localhost:8080/redact -d '{"text":"Contact Priya Sharma at +91 98765 43210"}'
 # -> {"redacted_text":"Contact [NAME_1] at [PHONE_1]",
 #     "entities":[...], "mapping":{"[NAME_1]":"Priya Sharma","[PHONE_1]":"+91 98765 43210"},
 #     "engine":"slm", "latency_ms": ...}
 
 # put PII back
-curl -s localhost:8000/restore \
+curl -s localhost:8080/restore \
   -d '{"text":"tell [NAME_1] hi","mapping":{"[NAME_1]":"Priya Sharma"}}'
 # -> {"restored_text":"tell Priya Sharma hi"}
 
 # OpenAI-compatible chat: redact outbound, restore inbound
-curl -s localhost:8000/v1/chat/completions \
+curl -s localhost:8080/v1/chat/completions \
   -H 'Authorization: Bearer sk-...' \
   -d '{"model":"gpt-4o-mini","messages":[{"role":"user","content":"Email priya@x.com the invoice"}]}'
 
-curl -s localhost:8000/health
-curl -s localhost:8000/metrics
+curl -s localhost:8080/health
+curl -s localhost:8080/metrics
 ```
 
 Errors everywhere use `{"error":{"code","message"}}` with codes
-`invalid_request` (400), `payload_too_large` (413, over 32 KB),
-`upstream_error` (502), `upstream_timeout` (504), `internal` (500).
+`invalid_request` (400), `blocked_by_policy` (403), `payload_too_large` (413,
+`/redact` over 32 KB, chat bodies over 16 MiB), `upstream_error` (502),
+`upstream_timeout` (504), `internal` (500). `/v1/messages` uses Anthropic's
+error shape so SDKs and Claude Code show the message.
 
 ## Results
 
@@ -79,17 +119,58 @@ table (ForgeLM firewall vs Presidio vs regex-fallback-only), the latency table,
 and exact repro commands live in [results/eval.md](results/eval.md) and
 [results/latency.md](results/latency.md).
 
-Measured baseline (regex-fallback-only, held-out test set of 2,000 examples,
-overlap match): precision 0.918, recall 0.920, F1 0.919, negative pass-through
-0.990. The SLM path numbers are filled in by `eval/run_eval.py` once the model
-is trained and the engine is serving (see `results/eval.md`).
+Held-out test set (2,000 synthetic examples from template families never used
+in training; overlap match; `results/eval.md`, generated by the eval scripts):
+
+| system | precision | recall | F1 | benign text passed through untouched |
+|---|---|---|---|---|
+| ForgeLM firewall | 1.000 | 1.000 | 1.000 | 1.000 |
+| regex fallback only | 0.999 | 1.000 | 0.999 | 0.993 |
+| Microsoft Presidio (default recognizers, en_core_web_lg) | 0.645 | 0.850 | 0.733 | 0.516 |
+
+Indian-format identifiers (`results/indian.md`): ForgeLM masks **100%** of
+the 1,158 Aadhaar numbers, Indian phone numbers and PIN-code addresses with
+the correct type; Presidio gets **63.6%** right (75.9% masked at all) and
+leaves 71% of Aadhaar numbers completely unmasked.
+
+Read these honestly: the test set is synthetic and comes from the same
+generator family the patterns were written for. **On independent data the
+picture reverses.** On 1,000 English rows of ai4privacy/pii-masking-400k (a
+public dataset we did not generate; `results/external.md`), Presidio leads:
+recall 0.668 vs ForgeLM 0.428, precision 0.683 vs 0.514. ForgeLM is strong
+where its formats match (emails 0.99, SSNs 0.89) and weak on names, addresses,
+dates and card formats it has not seen. The Indian-format advantage above has
+no independent dataset behind it yet. Broader training data in the GPU retrain
+is the fix; the numbers above are the honest starting point.
+
+`/redact` latency on an i7-13620H (`results/latency.md`): 500-char inputs p95
+about 210 ms (gate: < 250 ms), 16-way concurrent 8.2 req/s.
+
+**Status of the SLM tier:** the validator accepts the model's output for about
+40% of held-out inputs (fallback rate 0.604); the rest is served by the
+deterministic fallback. Nothing unvalidated is ever used. The GPU retrain
+(`tools/train_ada.sh`) is the next step for the contextual tier.
+
+Space budget (measured by `tools/space_budget.py`, recorded in
+[BENCHMARKS.md](BENCHMARKS.md), i7-13620H): 7.16M parameters; `model.bin`
+27.3 MiB float32, **4.26 MiB int4** (group 32); forge-engine peak RSS about
+88 MiB float32 / 92 MiB int4 under 16 concurrent requests. (int4 currently
+shrinks the weights, not the process: the float weights stay mapped.)
 
 Acceptance gates (checked by the eval harness): overall recall and precision
 >= 0.90, per-type recall >= 0.85, negative pass-through >= 0.995, validator
 catches 100% of the crafted corruption cases, 10,000-case fuzz with zero
 crashes, `/redact` p95 < 250 ms at 500-char inputs.
 
-## Training the model (CPU, laptop-safe)
+## Training the model
+
+**GPU (recommended next run):** `bash tools/train_ada.sh` regenerates 300k
+procedurally varied examples (the frozen held-out test set is never touched),
+trains `configs/slm_ada.yaml` (same architecture and weight format, about 7x
+the CPU run's training budget) on CUDA, exports, re-runs the parity gate and
+the held-out eval.
+
+### CPU (laptop-safe)
 
 The model is a Llama-style decoder (RoPE, RMSNorm, SwiGLU, tied embeddings,
 ~7M parameters) written by hand in [train/model.py](train/model.py). It is
@@ -148,11 +229,11 @@ Every endpoint accepts `{"policy":{"profile","include","exclude"}}`. Set
 
 ```bash
 # redact with a profile and see per-tier counts
-curl -s localhost:8000/redact -d '{"text":"key AKIAIOSFODNN7EXAMPLE for Priya Sharma","policy":{"profile":"standard"}}'
+curl -s localhost:8080/redact -d '{"text":"key AKIAIOSFODNN7EXAMPLE for Priya Sharma","policy":{"profile":"standard"}}'
 # upload a document
-curl -s -F file=@report.pdf "localhost:8000/redact_file?profile=strict"
+curl -s -F file=@report.pdf "localhost:8080/redact_file?profile=strict"
 # list profiles and the full type set
-curl -s localhost:8000/policies
+curl -s localhost:8080/policies
 ```
 
 The key guarantee, tested in CI (`proxy/tests/test_canary.py`): plant a secret of
@@ -161,8 +242,11 @@ single planted byte. V2 numbers: `results/eval_v2.md`.
 
 ## What this does not protect against
 
-- Semantic leakage: "my manager at the Hyderabad office" names a person
-  indirectly; there is no explicit span to redact, so it passes through.
+- Semantic leakage is only partly covered: the `dpdp` / `hipaa` profiles mask
+  a unique role tied to an organisation when the same sentence carries a
+  sensitive attribute ("the CFO of Acme who had the heart attack"). That is a
+  rule layer with best-effort recall; "my manager at the Hyderabad office"
+  without a sensitive attribute still passes through.
 - Bare human passwords in prose (low entropy, no `key=value` structure) are out
   of Tier 1 scope, which targets machine-generated secrets with published
   formats; put them behind a `password=` assignment to catch them.
@@ -171,8 +255,14 @@ single planted byte. V2 numbers: `results/eval_v2.md`.
   unsupported.
 - No true in-place file rebuild yet: output is redacted text, not a re-rendered
   PDF/DOCX with the original layout (deferred to V3).
-- Streaming chat is emulated (the upstream call is non-streaming and the restored
-  answer is sent as one SSE chunk); incremental cross-chunk restore is future work.
+- Streaming is real for `/v1/chat/completions` and `/v1/messages`, but the
+  model's extended-thinking text is shown with placeholders: thinking blocks
+  are signed, so they are never modified in either direction.
+- Not supported: the OpenAI Responses API (`/v1/responses`), and Cursor (it
+  calls custom models from its own servers, which cannot reach your localhost).
+- Pseudonyms restore by exact match (plus unambiguous first/last-name
+  aliases). If the cloud model inflects or abbreviates a stand-in, that form
+  is not restored.
 
 ## Tests
 

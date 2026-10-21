@@ -56,3 +56,7 @@ compile_commands.json
 .DS_Store
 *.swp
 *~
+
+# -- build bundles (Vercel demo, wheels) --
+/dist/
+.vercel/

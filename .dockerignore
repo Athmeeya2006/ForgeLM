@@ -1,0 +1,16 @@
+# keep the build context small: only what the image needs
+.git
+.venv
+build
+ckpt*
+data
+eval
+results
+tests
+tools
+extension
+docs
+*.pt
+**/__pycache__
+proxy/tests
+weights/draft.bin

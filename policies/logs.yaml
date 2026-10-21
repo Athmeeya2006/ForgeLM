@@ -1,0 +1,4 @@
+# Log pipelines (forge-redact, /v1/scrub). Hash tokens are stable for a given
+# FIREWALL_HASH_KEY, so you can still follow one user across lines.
+profile: logs
+style: hash

@@ -76,6 +76,15 @@ def main():
     overlap = metrics.score(ex, "overlap")
     exact = metrics.score(ex, "exact")
     P, R, F = overlap["overall"]
+    # negatives (no gold spans): pass-through = Presidio flagged nothing
+    negs = [pred for gold, pred in ex if not gold]
+    pass_through = (sum(1 for p in negs if not p) / len(negs)) if negs else 1.0
+    # machine-readable copy so eval/run_eval.py can put Presidio in the same
+    # combined table (CLAUDE.md 11.4)
+    with open(os.path.splitext(args.out)[0] + ".json", "w") as jf:
+        json.dump({"test": args.test, "n": len(rows), "overall": [P, R, F],
+                   "pass_through": pass_through,
+                   "per_type": overlap["per_type"]}, jf, indent=1)
     os.makedirs(os.path.dirname(args.out) or ".", exist_ok=True)
     with open(args.out, "w") as f:
         f.write("# Presidio baseline\n\n")

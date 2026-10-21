@@ -9,7 +9,9 @@ from proxy.redactor import redact_text
 
 
 def test_profiles_exist():
-    assert set(P.PROFILES) == {"secrets_only", "standard", "strict"}
+    # the three V2 profiles keep their definitions; vertical profiles
+    # (coding, logs, dpdp, hipaa, legal) were added on top
+    assert {"secrets_only", "standard", "strict"} <= set(P.PROFILES)
     assert P.PROFILES["secrets_only"] == set(P.TIER1_TYPES)
     assert "NAME" in P.PROFILES["standard"]
     assert P.PROFILES["strict"] == set(P.ALL_TYPES)

@@ -1,0 +1,10 @@
+# HIPAA Safe Harbor de-identification, 45 CFR 164.514(b)(2).
+# Masks the identifier classes with a detectable surface form: names,
+# addresses/ZIPs, dates (except year), phone/fax, email, SSN, MRN, health plan
+# and Medicare ids, account and license numbers, device ids, URLs, IPs, plates,
+# ages over 89, plus quasi-identifiers. Diagnoses and clinical text are KEPT:
+# that is the point of de-identifying.
+# Note: photos/biometrics are not text; images are dropped (fail closed).
+profile: hipaa
+style: placeholder
+block: [PRIVATE_KEY]

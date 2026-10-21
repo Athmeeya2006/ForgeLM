@@ -102,20 +102,38 @@ def main():
     foo = fallback_only["overlap"]["overall"]
     lines.append(f"| regex-fallback-only | {foo[0]:.3f} | {foo[1]:.3f} | "
                  f"{foo[2]:.3f} | {fallback_only['pass_through']:.3f} | 1.000 |")
-    lines.append("| Presidio | see results/presidio.md (run eval/run_presidio.py) |")
+    pj = os.path.join(os.path.dirname(args.out) or ".", "presidio.json")
+    pres = None
+    if os.path.exists(pj):
+        with open(pj) as f:
+            pres = json.load(f)
+        if pres.get("test") != args.test:
+            pres = None          # computed on a different test file: not comparable
+    if pres:
+        po = pres["overall"]
+        lines.append(f"| Presidio (default recognizers) | {po[0]:.3f} | {po[1]:.3f} | "
+                     f"{po[2]:.3f} | {pres['pass_through']:.3f} | n/a |")
+    else:
+        lines.append("| Presidio | not run on this test file "
+                     "(python eval/run_presidio.py) |")
     lines += ["", metrics.format_table("ForgeLM firewall, overlap match",
                                        firewall["overlap"]),
               "", metrics.format_table("ForgeLM firewall, exact match",
                                        firewall["exact"]),
               "", metrics.format_table("regex-fallback-only, overlap match",
                                        fallback_only["overlap"]), ""]
+    if pres:
+        lines += ["Presidio per-type and exact-match tables: [presidio.md](presidio.md). "
+                  "Indian-format breakdown (Aadhaar, Indian phones, PIN-code "
+                  "addresses): [indian.md](indian.md). Latency: [latency.md](latency.md).", ""]
     lines += ["## Reproduce", "",
               "```bash",
               "cmake --build build -j",
               "./build/server --weights weights/model.bin "
               "--tokenizer weights/tokenizer.bin --port 8080 &",
+              "python eval/run_presidio.py --test data/pii_test.jsonl   # first: feeds the table",
               "python eval/run_eval.py --test data/pii_test.jsonl",
-              "python eval/run_presidio.py --test data/pii_test.jsonl",
+              "python eval/run_indian.py",
               "python eval/run_latency.py",
               "```", ""]
     with open(args.out, "w") as f:

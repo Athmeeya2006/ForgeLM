@@ -9,7 +9,11 @@ if(NOT CMAKE_BUILD_TYPE)
 endif()
 
 # CLAUDE.md mandate: -O3 -march=native -fopenmp. NOT -ffast-math.
-set(CMAKE_CXX_FLAGS_RELEASE "-O3 -march=native")
+# FORGE_ARCH lets portable builds (Docker images, release binaries) target a
+# baseline instead of the build host: x86-64-v3 = AVX2+FMA (Haswell, 2013+);
+# armv8-a for arm64. Kernels without AVX2 fall back to scalar code.
+set(FORGE_ARCH "native" CACHE STRING "value passed to -march")
+set(CMAKE_CXX_FLAGS_RELEASE "-O3 -march=${FORGE_ARCH}")
 
 find_package(OpenMP REQUIRED)
 

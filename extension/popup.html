@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>ForgeLM Privacy Firewall</title>
+  <style>
+    :root { color-scheme: dark; --fg: #ffffff; --muted: #a8a8a8; --bg: #000000; --line: #2a2a2a; --ok: #4cc38a; --bad: #ff6b74; }
+    body { margin: 0; width: 300px; font: 13px/1.45 system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg); background: var(--bg); }
+    header { display: flex; align-items: center; gap: 8px; padding: 12px 14px; border-bottom: 1px solid var(--line); }
+    h1 { font-size: 14px; margin: 0; flex: 1; }
+    .dot { width: 9px; height: 9px; border-radius: 50%; background: var(--muted); }
+    .dot.up { background: var(--ok); } .dot.down { background: var(--bad); }
+    main { padding: 10px 14px 14px; display: grid; gap: 10px; }
+    label.row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    select, input[type=text] { font: inherit; color: var(--fg); background: var(--bg); border: 1px solid var(--line); border-radius: 6px; padding: 4px 6px; }
+    input[type=text] { width: 100%; box-sizing: border-box; }
+    .muted { color: var(--muted); font-size: 12px; }
+  </style>
+</head>
+<body>
+  <header><span id="dot" class="dot"></span><h1>Privacy Firewall</h1><span id="engine" class="muted"></span></header>
+  <main>
+    <div id="status" class="muted">Checking local firewall...</div>
+    <label class="row">Protect chats <input id="enabled" type="checkbox" /></label>
+    <label class="row">Block when firewall is offline <input id="blockWhenOffline" type="checkbox" /></label>
+    <label class="row">Review before sending <input id="reviewBeforeSend" type="checkbox" /></label>
+    <label class="row">Show originals in replies <input id="restoreReplies" type="checkbox" /></label>
+    <label class="row">Replace with
+      <select id="style">
+        <option value="placeholder">[NAME_1] placeholders</option>
+        <option value="pseudonym">realistic stand-ins</option>
+      </select>
+    </label>
+    <label class="row">Profile
+      <select id="profile">
+        <option value="standard">standard</option>
+        <option value="dpdp">India DPDP</option>
+        <option value="hipaa">HIPAA</option>
+        <option value="coding">coding</option>
+        <option value="secrets_only">secrets only</option>
+        <option value="strict">strict</option>
+      </select>
+    </label>
+    <label>Firewall URL <input id="firewallUrl" type="text" spellcheck="false" /></label>
+    <div class="muted">Text is sent only to this local address, never anywhere else.</div>
+  </main>
+  <script src="popup.js"></script>
+</body>
+</html>

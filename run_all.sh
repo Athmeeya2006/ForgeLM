@@ -59,7 +59,17 @@ $PY eval/run_latency.py --url "http://127.0.0.1:$FIREWALL_PORT"
 echo "== 8. V2 eval (Tier 1 secrets benchmark + end-to-end structured PII) =="
 $PY eval/run_eval_v2.py
 
-echo "== 9. Presidio baseline (optional) =="
+echo "== 9. space budget (int4 weights + engine RSS, fails over budget) =="
+$PY tools/space_budget.py
+
+echo "== 10. browser extension (content script in headless Chrome + background vs firewall) =="
+if command -v google-chrome >/dev/null || command -v chromium >/dev/null; then
+  bash extension/test/run.sh "http://127.0.0.1:$FIREWALL_PORT"
+else
+  echo "   (no Chrome/Chromium found; skipped)"
+fi
+
+echo "== 11. Presidio baseline (optional) =="
 $PY eval/run_presidio.py --test data/pii_test.jsonl || \
   echo "   (presidio not installed; skipped)"
 
