@@ -1,7 +1,5 @@
 # DECISIONS.md
 
-One line per resolved ambiguity (CLAUDE.md prime directive 4). Newest first.
-
 ## V2: universal ingestion + full-spectrum redaction
 
 - Layered detection: Tier 1 secrets (proxy/secrets.py) > Tier 2 structured regex
