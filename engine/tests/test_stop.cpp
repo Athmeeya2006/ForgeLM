@@ -74,6 +74,36 @@ int main(int argc, char** argv) {
     printf("with stop:   %zu tokens, stop_reason=%s, eot_in_output=%d\n",
            with_stop.tokens.size(), with_stop.stop_reason.c_str(), eot_in_out);
 
+    // (1b) deterministic stop on ANY model (a random test fixture never picks
+    // eot on its own): take the greedy run, pick the last token that first appears at
+    // some position k >= 1 (greedy runs loop, so k is as deep as possible), and
+    // use it as the stop id. Generation must halt exactly at k
+    // with stop_reason=stop, and the prefix must match the unstopped run.
+    {
+        flm::GenResult ref = gen(model, tpb, blocks, prompt, 24, {});
+        int k = -1;
+        for (int i = 1; i < (int)ref.tokens.size(); ++i) {   // LAST fresh token
+            bool seen = false;
+            for (int j = 0; j < i; ++j) if (ref.tokens[j] == ref.tokens[i]) seen = true;
+            if (!seen) k = i;
+        }
+        if (k < 0) {
+            fprintf(stderr, "FAIL: greedy run has no fresh token to stop on\n");
+            fails++;
+        } else {
+            flm::GenResult st = gen(model, tpb, blocks, prompt, 24, {ref.tokens[k]});
+            vector<int> want(ref.tokens.begin(), ref.tokens.begin() + k);
+            if (st.stop_reason != "stop" || st.tokens != want) {
+                fprintf(stderr, "FAIL: stop on id %d: got %zu tokens reason=%s, want %d tokens reason=stop\n",
+                        ref.tokens[k], st.tokens.size(), st.stop_reason.c_str(), k);
+                fails++;
+            } else {
+                printf("deterministic stop: halted at %d tokens before id %d, stop_reason=stop\n",
+                       k, ref.tokens[k]);
+            }
+        }
+    }
+
     // (2) without stop: must run to exactly max_new, stop_reason=length
     const int MAXN = 24;
     flm::GenResult no_stop = gen(model, tpb, blocks, prompt, MAXN, {});

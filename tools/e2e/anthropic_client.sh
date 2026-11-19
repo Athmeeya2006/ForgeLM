@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Real Claude Code CLI -> firewall -> fake provider (localhost).
+# Real Anthropic-protocol CLI client -> firewall -> fake provider (localhost).
+# The client is the `claude` CLI, configured only through ANTHROPIC_BASE_URL.
 # No real key (apiKeyHelper echoes a fake one), isolated config dir, no usage.
 # Passes when the provider never receives the planted personal data.
 set -euo pipefail
@@ -21,5 +22,5 @@ for v in "Priya" "priya.sharma@acme.com" "4111 1111 1111 1111"; do
   n=$(grep -c "$v" "$TMP/provider.log" || true)
   echo "provider saw '$v': $n"; [ "$n" = "0" ] || fail=1
 done
-grep -q "priya.sharma@acme.com" "$TMP/out.txt" && echo "Claude Code output restored: yes" || { echo "Claude Code output restored: NO"; tail -c 600 "$TMP/out.txt"; fail=1; }
+grep -q "priya.sharma@acme.com" "$TMP/out.txt" && echo "client output restored: yes" || { echo "client output restored: NO"; tail -c 600 "$TMP/out.txt"; fail=1; }
 exit $fail

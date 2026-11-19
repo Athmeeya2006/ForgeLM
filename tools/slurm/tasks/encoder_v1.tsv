@@ -1,0 +1,10 @@
+# Phase 2 encoder array: one GPU per line, at most 4 at once (submit.sh throttles).
+#   tools/slurm/submit.sh gpu tools/slurm/tasks/encoder_v1.tsv
+# Every from-scratch run reads the same packed data (train/prepare_tagging.py).
+# name          stage-list                                                                   command
+enc_7m          @data/tag/syn_train.npz,@data/tag/syn_val.npz,@data/tag/nem_train.npz,@data/tag/nem_val.npz  $PY train/train_encoder.py --config configs/enc_7m.yaml --data-dir $LOCAL/data/tag --out-dir $OUT --ckpt-dir $CKPT
+enc_25m         @data/tag/syn_train.npz,@data/tag/syn_val.npz,@data/tag/nem_train.npz,@data/tag/nem_val.npz  $PY train/train_encoder.py --config configs/enc_25m.yaml --data-dir $LOCAL/data/tag --out-dir $OUT --ckpt-dir $CKPT
+enc_60m         @data/tag/syn_train.npz,@data/tag/syn_val.npz,@data/tag/nem_train.npz,@data/tag/nem_val.npz  $PY train/train_encoder.py --config configs/enc_60m.yaml --data-dir $LOCAL/data/tag --out-dir $OUT --ckpt-dir $CKPT
+hf_distilbert   @data/pii_train.jsonl,@data/pii_val.jsonl                                    $PY tools/fetch_datasets.py --out $LOCAL/ext --only nemotron_pii && HF_HUB_OFFLINE=0 TRANSFORMERS_OFFLINE=0 $PY train/train_hf_baseline.py --model distilbert-base-cased --nemotron $LOCAL/ext/nemotron_pii/train-00000-of-00001.parquet --out-dir $OUT
+enc_7m_syn      @data/tag/syn_train.npz,@data/tag/syn_val.npz,@data/tag/nem_val.npz          $PY train/train_encoder.py --config configs/enc_7m.yaml --sources syn --data-dir $LOCAL/data/tag --out-dir $OUT --ckpt-dir $CKPT
+enc_25m_syn     @data/tag/syn_train.npz,@data/tag/syn_val.npz,@data/tag/nem_val.npz          $PY train/train_encoder.py --config configs/enc_25m.yaml --sources syn --data-dir $LOCAL/data/tag --out-dir $OUT --ckpt-dir $CKPT

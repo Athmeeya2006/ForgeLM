@@ -1,0 +1,4 @@
+# v2: continue the 7M and 25M encoders from their v1 best checkpoints on data/tag_v2
+# name      stage-list                                                                                          command
+enc_7m_v2   @data/tag_v2/syn_train.npz,@data/tag_v2/syn_val.npz,@data/tag_v2/nem_train.npz,@data/tag_v2/nem_val.npz  $PY train/train_encoder.py --config configs/enc_7m_v2.yaml --init-from $FORGE_SHARE/runs/enc_7m/best.pt --data-dir $LOCAL/data/tag_v2 --out-dir $OUT --ckpt-dir $CKPT
+enc_25m_v2  @data/tag_v2/syn_train.npz,@data/tag_v2/syn_val.npz,@data/tag_v2/nem_train.npz,@data/tag_v2/nem_val.npz  $PY train/train_encoder.py --config configs/enc_25m_v2.yaml --init-from $FORGE_SHARE/runs/enc_25m/best.pt --data-dir $LOCAL/data/tag_v2 --out-dir $OUT --ckpt-dir $CKPT

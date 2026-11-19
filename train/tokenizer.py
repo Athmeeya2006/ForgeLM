@@ -94,6 +94,24 @@ def pretokenize(data: bytes) -> list[bytes]:
     return out
 
 
+def byte_to_char(text: str) -> list[int]:
+    """Map every byte offset 0..len(utf8) to a str index. A byte inside a
+    multi-byte character maps to that character's index (so a span start
+    rounds down); callers round span ends up with byte_to_char_end()."""
+    out = []
+    for ci, ch in enumerate(text):
+        out.extend([ci] * len(ch.encode("utf-8")))
+    out.append(len(text))
+    return out
+
+
+def byte_to_char_end(b2c: list[int], text_bytes: bytes, b: int) -> int:
+    """str index for an exclusive byte END: rounds up past a split character."""
+    while b < len(text_bytes) and (text_bytes[b] & 0xC0) == 0x80:
+        b += 1
+    return b2c[b]
+
+
 class BPETokenizer:
     """Byte-level BPE. train() -> encode()/decode() -> save()/load()."""
 
@@ -206,6 +224,20 @@ class BPETokenizer:
         for chunk in pretokenize(text.encode("utf-8")):
             out.extend(self._bpe(chunk))
         return out
+
+    def encode_with_offsets(self, text: str) -> tuple[list[int], list[int], list[int]]:
+        """Plain encode plus per-token BYTE offsets (starts, ends) into
+        text.encode('utf-8'). Tokens concatenate back to the input, so offsets
+        are the running sum of token byte lengths. Mirrored in C++
+        (BPETokenizer::encode_with_offsets). Use byte_to_char() for str
+        indices."""
+        ids = self.encode(text)
+        starts, ends, pos = [], [], 0
+        for t in ids:
+            starts.append(pos)
+            pos += len(self.vocab[t])
+            ends.append(pos)
+        return ids, starts, ends
 
     def encode_with_specials(self, text: str) -> list[int]:
         """Encode text where literal special-token strings become their ids."""

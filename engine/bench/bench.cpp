@@ -31,6 +31,8 @@ int main(int argc, char** argv) {
     uint64_t seed = 1337;
     int use_cache = 1;   // Phase 3+: KV-cache on. --cache 0 = naive baseline.
     int quant = 0;       // Phase 4: int4 group size (0 = float weights).
+    string tokpath;      // BPE tokenizer.bin: encode the prompt with it (specials
+                         // recognised); default byte ids (toy models)
 
     for (int i = 1; i < argc; ++i) {
         string a = argv[i];
@@ -43,6 +45,7 @@ int main(int argc, char** argv) {
         else if (a == "--seed") seed = strtoull(next(), nullptr, 10);
         else if (a == "--cache") use_cache = atoi(next());
         else if (a == "--quant") quant = atoi(next());
+        else if (a == "--tokenizer") tokpath = next();
         else { fprintf(stderr, "unknown arg: %s\n", a.c_str()); return 2; }
     }
 
@@ -53,7 +56,10 @@ int main(int argc, char** argv) {
     flm::SamplerConfig scfg; scfg.temperature = temp; scfg.top_k = topk; scfg.seed = seed;
     flm::Sampler sampler(scfg);
 
-    vector<int> ids = tok.encode(prompt);
+    vector<int> ids;
+    flm::BPETokenizer bpe;
+    if (!tokpath.empty()) { bpe.load(tokpath); ids = bpe.encode_with_specials(prompt); }
+    else ids = tok.encode(prompt);
     if (ids.empty()) ids.push_back(0);
     const int V = cfg.vocab_size;
     const int prompt_len = (int)ids.size();
@@ -107,8 +113,8 @@ int main(int argc, char** argv) {
     double prefill_tps = prompt_len / prefill_s;
     double decode_tps = decoded / decode_s;
 
-    printf("\n--- output ---\n%s%s\n",
-                prompt.c_str(), tok.decode(generated).c_str());
+    printf("\n--- output ---\n%s%s\n", prompt.c_str(),
+           tokpath.empty() ? tok.decode(generated).c_str() : bpe.decode(generated).c_str());
     printf("\n--- timing ---\n");
     printf("prefill: %d tok in %.4fs = %.2f tok/s\n", prompt_len, prefill_s, prefill_tps);
     printf("decode : %d tok in %.4fs = %.2f tok/s\n", decoded, decode_s, decode_tps);

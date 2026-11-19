@@ -1,4 +1,4 @@
-"""ForgeLM privacy firewall: FastAPI app (CLAUDE.md 10).
+"""ForgeLM privacy firewall: FastAPI app (docs/SPEC.md 10).
 
 Endpoints: /health, /redact, /restore, /v1/chat/completions, /metrics.
 All errors use the shape {"error": {"code","message"}}. The latency-critical
@@ -335,6 +335,10 @@ if not settings.demo:
     app.include_router(openai_api.router)
     app.include_router(anthropic_api.router)
     app.include_router(scrub.router)
+    from .rag import api as rag_api  # noqa: E402  (local document index: not in the demo)
+    app.include_router(rag_api.router)
+    from . import agent_api  # noqa: E402  (local agent page: not in the demo)
+    app.include_router(agent_api.router)
 else:
     settings.max_input_bytes = min(settings.max_input_bytes, 8 * 1024)
     _DEMO_OFF = {"/redact_file", "/session/{session_id}"}

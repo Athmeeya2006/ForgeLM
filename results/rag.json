@@ -1,0 +1,113 @@
+{
+ "corpus": {
+  "docs": 300,
+  "questions": 274,
+  "pii_strings": 300
+ },
+ "engine": "http://127.0.0.1:18201",
+ "k": 4,
+ "leakage": {
+  "placeholder": {
+   "payloads": 274,
+   "pii_strings_leaked": 3,
+   "questions_with_leak": 3,
+   "name_fragments_seen": 5,
+   "examples": [
+    {
+     "q": "q100",
+     "question": "Who is the manager of employee E-8670?",
+     "leaked": [
+      "Sora Bui"
+     ]
+    },
+    {
+     "q": "q126",
+     "question": "Who is the manager of employee E-1192?",
+     "leaked": [
+      "Fang Phan"
+     ]
+    },
+    {
+     "q": "q147",
+     "question": "Which department did Kavya Das join?",
+     "leaked": [
+      "Sora Bui"
+     ]
+    }
+   ]
+  },
+  "pseudonym": {
+   "payloads": 274,
+   "pii_strings_leaked": 3,
+   "questions_with_leak": 3,
+   "name_fragments_seen": 155,
+   "examples": [
+    {
+     "q": "q100",
+     "question": "Who is the manager of employee E-8670?",
+     "leaked": [
+      "Sora Bui"
+     ]
+    },
+    {
+     "q": "q126",
+     "question": "Who is the manager of employee E-1192?",
+     "leaked": [
+      "Fang Phan"
+     ]
+    },
+    {
+     "q": "q147",
+     "question": "Which department did Kavya Das join?",
+     "leaked": [
+      "Sora Bui"
+     ]
+    }
+   ]
+  }
+ },
+ "retrieval": {
+  "bm25": {
+   "recall@1": 0.8978102189781022,
+   "recall@3": 0.9854014598540146,
+   "recall@5": 0.9963503649635036
+  },
+  "dense": {
+   "recall@1": 0.39416058394160586,
+   "recall@3": 0.5437956204379562,
+   "recall@5": 0.6277372262773723
+  },
+  "hybrid": {
+   "recall@1": 0.7846715328467153,
+   "recall@3": 0.8905109489051095,
+   "recall@5": 0.927007299270073
+  }
+ },
+ "accuracy": {
+  "model": "qwen2.5-7b-instruct",
+  "retrieval": "bm25",
+  "conditions": {
+   "none": {
+    "accuracy": 0.916058394160584,
+    "n": 274,
+    "seconds": 210,
+    "about_person": 0.8622754491017964,
+    "other": 1.0
+   },
+   "placeholder": {
+    "accuracy": 0.7883211678832117,
+    "n": 274,
+    "seconds": 216,
+    "about_person": 0.7844311377245509,
+    "other": 0.794392523364486
+   },
+   "pseudonym": {
+    "accuracy": 0.6459854014598541,
+    "n": 274,
+    "seconds": 243,
+    "about_person": 0.5688622754491018,
+    "other": 0.7663551401869159
+   }
+  }
+ }
+}

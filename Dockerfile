@@ -3,10 +3,13 @@
 #   docker build -t forgelm/firewall .
 #   docker run --rm -p 8080:8080 forgelm/firewall
 #
-# Weights: if weights/model.bin + weights/tokenizer.bin exist in the build
-# context they are baked in and the SLM tier runs; otherwise the image starts
-# in regex + secrets mode (still useful, documented in /health as engine:down).
-# Mount your own at runtime with -v $PWD/weights:/app/weights:ro.
+# Weights: weights/model.bin + weights/tokenizer.bin from the build context are
+# baked in if present (your own training run). Otherwise the build downloads the
+# published release with tools/fetch_weights.sh and verifies each file against
+# the tracked weights.sha256 (a hash mismatch fails the build). If the release
+# is unreachable the image starts in regex + secrets mode (/health reports
+# engine:down). Skip the download with --build-arg FETCH_WEIGHTS=0. Mount your
+# own at runtime with -v $PWD/weights:/app/weights:ro.
 
 # ---------------------------------------------------------------- engine ---
 FROM debian:bookworm-slim AS engine
@@ -22,6 +25,21 @@ RUN ARCH=$([ "$TARGETARCH" = "arm64" ] && echo armv8-a || echo x86-64-v3) \
  && cmake --build build -j4 --target server \
  && strip build/server
 
+# --------------------------------------------------------------- weights ---
+FROM debian:bookworm-slim AS weights
+ARG FETCH_WEIGHTS=1
+RUN apt-get update \
+ && apt-get install -y --no-install-recommends curl ca-certificates \
+ && rm -rf /var/lib/apt/lists/*
+WORKDIR /src
+COPY weights.sha256 ./
+COPY tools/fetch_weights.sh ./tools/
+# A COPY whose only source is an unmatched glob fails, so weights.sha256 rides
+# along as an always-present source (harmless extra file).
+COPY weights.sha256 weights* ./weights/
+RUN if [ "$FETCH_WEIGHTS" = "1" ]; then bash tools/fetch_weights.sh --optional; fi \
+ && rm -f weights/weights.sha256 weights/draft.bin
+
 # --------------------------------------------------------------- runtime ---
 FROM python:3.12-slim
 RUN apt-get update \
@@ -36,9 +54,7 @@ COPY configs/slm.yaml ./configs/slm.yaml
 COPY train/tokenizer.py ./train/
 COPY proxy ./proxy
 COPY policies ./policies
-# weights are optional. A COPY whose only source is an unmatched glob fails,
-# so slm.yaml rides along as an always-present source (harmless extra file).
-COPY configs/slm.yaml weights* ./weights/
+COPY --from=weights /src/weights ./weights/
 RUN rm -rf proxy/tests && mkdir -p /data && chown forge /data \
  && printf '#!/bin/sh\nexec python -m proxy.cli "$@"\n' > /usr/local/bin/forge-redact \
  && printf '#!/bin/sh\nexec python -m proxy.serve "$@"\n' > /usr/local/bin/forge-firewall \

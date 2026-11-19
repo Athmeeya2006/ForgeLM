@@ -1,0 +1,79 @@
+# Third-party PII labels -> firewall types (NAME PHONE EMAIL ADDRESS ACCOUNT
+# CARD SSN DOB ID). A label not listed maps to O (not PII for the encoder);
+# train/prepare_tagging.py reports how many spans each dropped label had.
+#
+# Design notes (see DECISIONS.md):
+# - first and last names are tagged separately in the sources; both are NAME.
+# - street, postcode, city and county are ADDRESS, matching how the ai4privacy
+#   evaluation already counts CITY and ZIPCODE. State and country are too coarse
+#   to identify a person and stay O.
+# - government, tax, licence and medical record numbers, and customer and
+#   employee ids, are ID (identifiers that point at one person). Bank routing
+#   and SWIFT codes are ID too, matching the spec's IFSC -> ID.
+# - passwords, API keys and other secrets are O here: the firewall's Tier 1
+#   secrets scanner owns them.
+
+nemotron_pii:          # nvidia/Nemotron-PII, CC BY 4.0, TRAINING
+  first_name: NAME
+  last_name: NAME
+  phone_number: PHONE
+  fax_number: PHONE
+  email: EMAIL
+  street_address: ADDRESS
+  postcode: ADDRESS
+  city: ADDRESS
+  county: ADDRESS
+  account_number: ACCOUNT
+  credit_debit_card: CARD
+  ssn: SSN
+  date_of_birth: DOB
+  national_id: ID
+  tax_id: ID
+  certificate_license_number: ID
+  medical_record_number: ID
+  health_plan_beneficiary_number: ID
+  customer_id: ID
+  employee_id: ID
+  bank_routing_number: ID
+  swift_bic: ID
+
+gretel_pii_en:         # gretelai/gretel-pii-masking-en-v1, Apache 2.0, EVAL ONLY
+  name: NAME
+  first_name: NAME
+  last_name: NAME
+  phone_number: PHONE
+  email: EMAIL
+  address: ADDRESS
+  street_address: ADDRESS
+  postcode: ADDRESS
+  city: ADDRESS
+  account_number: ACCOUNT
+  credit_card_number: CARD
+  ssn: SSN
+  date_of_birth: DOB
+  national_id: ID
+  tax_id: ID
+  certificate_license_number: ID
+  medical_record_number: ID
+  health_plan_beneficiary_number: ID
+  customer_id: ID
+  employee_id: ID
+  bank_routing_number: ID
+  swift_bic: ID
+
+ai4privacy_400k:       # ai4privacy/pii-masking-400k, non-commercial, EVAL ONLY
+  GIVENNAME: NAME      # (mirrors eval/run_external.py; listed for completeness)
+  SURNAME: NAME
+  TELEPHONENUM: PHONE
+  EMAIL: EMAIL
+  STREET: ADDRESS
+  BUILDINGNUM: ADDRESS
+  CITY: ADDRESS
+  ZIPCODE: ADDRESS
+  DATEOFBIRTH: DOB
+  SOCIALNUM: SSN
+  CREDITCARDNUMBER: CARD
+  ACCOUNTNUM: ACCOUNT
+  IDCARDNUM: ID
+  TAXNUM: ID
+  DRIVERLICENSENUM: ID

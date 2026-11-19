@@ -1,4 +1,4 @@
-"""Fuzz and load tests (CLAUDE.md Section 12).
+"""Fuzz and load tests (docs/SPEC.md Section 12).
 
 Fuzz: 10,000 random inputs with an engine stub returning random corruptions.
 The server must never crash, never 500, and always return schema-valid JSON;

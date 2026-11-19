@@ -132,7 +132,7 @@ void ServeEngine::loop() {
 // ----------------------- minimal HTTP transport -----------------------
 namespace {
 
-bool recv_request(int fd, string& body) {
+bool recv_request(int fd, string& body, string& path) {
     string buf;
     char tmp[4096];
     size_t header_end = string::npos;
@@ -155,26 +155,87 @@ bool recv_request(int fd, string& body) {
         buf.append(tmp, n);
     }
     body = buf.substr(body_start, clen);
-    // stash the request line / path detection in body's caller via buf? keep simple: only /generate
+    size_t sp1 = buf.find(' ');
+    size_t sp2 = (sp1 == string::npos) ? string::npos : buf.find(' ', sp1 + 1);
+    path = (sp2 == string::npos) ? "/" : buf.substr(sp1 + 1, sp2 - sp1 - 1);
     return buf.compare(0, 4, "POST") == 0;
 }
 
-// extract a JSON string value for "key": "..."  (handles \" \\ \n \t)
+void put_utf8(string& out, uint32_t cp) {
+    if (cp < 0x80) out.push_back((char)cp);
+    else if (cp < 0x800) { out.push_back((char)(0xC0 | (cp >> 6))); out.push_back((char)(0x80 | (cp & 0x3F))); }
+    else if (cp < 0x10000) { out.push_back((char)(0xE0 | (cp >> 12))); out.push_back((char)(0x80 | ((cp >> 6) & 0x3F))); out.push_back((char)(0x80 | (cp & 0x3F))); }
+    else { out.push_back((char)(0xF0 | (cp >> 18))); out.push_back((char)(0x80 | ((cp >> 12) & 0x3F))); out.push_back((char)(0x80 | ((cp >> 6) & 0x3F))); out.push_back((char)(0x80 | (cp & 0x3F))); }
+}
+
+int hex4(const string& s, size_t i) {   // -1 if not 4 hex digits at s[i..]
+    if (i + 4 > s.size()) return -1;
+    int v = 0;
+    for (size_t k = i; k < i + 4; ++k) {
+        char c = s[k];
+        v <<= 4;
+        if (c >= '0' && c <= '9') v |= c - '0';
+        else if (c >= 'a' && c <= 'f') v |= c - 'a' + 10;
+        else if (c >= 'A' && c <= 'F') v |= c - 'A' + 10;
+        else return -1;
+    }
+    return v;
+}
+
+// Decode the JSON string whose opening quote is at s[q]; full escape set
+// (\" \\ \/ \b \f \n \r \t \uXXXX incl. surrogate pairs). Lone
+// surrogates become U+FFFD.
+string json_decode_at(const string& s, size_t q) {
+    string out;
+    for (size_t i = q + 1; i < s.size(); ++i) {
+        char c = s[i];
+        if (c == '"') break;
+        if (c != '\\' || i + 1 >= s.size()) { out.push_back(c); continue; }
+        char n = s[++i];
+        switch (n) {
+            case 'n': out.push_back('\n'); break;
+            case 't': out.push_back('\t'); break;
+            case 'r': out.push_back('\r'); break;
+            case 'b': out.push_back('\b'); break;
+            case 'f': out.push_back('\f'); break;
+            case 'u': {
+                int v = hex4(s, i + 1);
+                if (v < 0) { out.push_back('u'); break; }
+                i += 4;
+                uint32_t cp = (uint32_t)v;
+                if (cp >= 0xD800 && cp <= 0xDBFF && i + 2 < s.size() && s[i + 1] == '\\' && s[i + 2] == 'u') {
+                    int lo = hex4(s, i + 3);
+                    if (lo >= 0xDC00 && lo <= 0xDFFF) {
+                        cp = 0x10000 + ((cp - 0xD800) << 10) + ((uint32_t)lo - 0xDC00);
+                        i += 6;
+                    } else cp = 0xFFFD;
+                } else if (cp >= 0xD800 && cp <= 0xDFFF) cp = 0xFFFD;
+                put_utf8(out, cp);
+                break;
+            }
+            default: out.push_back(n);   // \" \\ \/
+        }
+    }
+    return out;
+}
+
+// extract a JSON string value for "key": "..."
 string json_str(const string& s, const string& key) {
     size_t k = s.find("\"" + key + "\"");
     if (k == string::npos) return "";
     size_t q = s.find('"', s.find(':', k) + 1);
     if (q == string::npos) return "";
-    string out;
-    for (size_t i = q + 1; i < s.size(); ++i) {
-        char c = s[i];
-        if (c == '\\' && i + 1 < s.size()) {
-            char n = s[++i];
-            out.push_back(n == 'n' ? '\n' : n == 't' ? '\t' : n);
-        } else if (c == '"') break;
-        else out.push_back(c);
-    }
-    return out;
+    return json_decode_at(s, q);
+}
+
+double json_num(const string& s, const string& key, double def) {
+    size_t k = s.find("\"" + key + "\"");
+    if (k == string::npos) return def;
+    size_t c = s.find(':', k);
+    if (c == string::npos) return def;
+    char* end = nullptr;
+    double v = strtod(s.c_str() + c + 1, &end);
+    return end == s.c_str() + c + 1 ? def : v;
 }
 
 long json_int(const string& s, const string& key, long def) {
@@ -204,23 +265,13 @@ vector<string> json_str_array(const string& s, const string& key) {
     size_t lb = s.find('[', k);
     size_t colon = s.find(':', k);
     if (lb == string::npos || colon == string::npos || lb < colon) return out;
-    size_t rb = s.find(']', lb);
-    if (rb == string::npos) return out;
     size_t i = lb + 1;
-    while (i < rb) {
-        size_t q = s.find('"', i);
-        if (q == string::npos || q > rb) break;
-        string val;
-        size_t j = q + 1;
-        for (; j < s.size(); ++j) {
-            char c = s[j];
-            if (c == '\\' && j + 1 < s.size()) {
-                char n = s[++j];
-                val.push_back(n == 'n' ? '\n' : n == 't' ? '\t' : n);
-            } else if (c == '"') break;
-            else val.push_back(c);
-        }
-        out.push_back(val);
+    while (i < s.size()) {
+        size_t q = s.find_first_of("\"]", i);
+        if (q == string::npos || s[q] == ']') break;
+        out.push_back(json_decode_at(s, q));
+        size_t j = q + 1;               // skip to the closing quote
+        while (j < s.size() && s[j] != '"') j += (s[j] == '\\') ? 2 : 1;
         i = j + 1;
     }
     return out;
@@ -235,22 +286,32 @@ string json_escape(const string& s) {
             case '\n': o += "\\n"; break;
             case '\t': o += "\\t"; break;
             case '\r': o += "\\r"; break;
-            default: o.push_back(c);
+            default:
+                if ((unsigned char)c < 0x20) {
+                    char buf[8];
+                    snprintf(buf, sizeof(buf), "\\u%04x", (unsigned char)c);
+                    o += buf;
+                } else o.push_back(c);
         }
     }
     return o;
 }
 
-void handle_conn(int fd, ServeEngine* engine, const BPETokenizer* tok) {
-    string body;
-    bool ok = recv_request(fd, body);
-    string resp;
-    if (!ok) {
-        resp = "HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\n\r\n";
-        ::send(fd, resp.data(), resp.size(), 0);
-        ::close(fd);
-        return;
-    }
+void send_json(int fd, int code, const string& payload) {
+    const char* reason = code == 200 ? "OK" : code == 400 ? "Bad Request" :
+                         code == 404 ? "Not Found" : "Error";
+    string resp = "HTTP/1.1 " + to_string(code) + " " + reason +
+                  "\r\nContent-Type: application/json\r\nConnection: close\r\nContent-Length: " +
+                  to_string(payload.size()) + "\r\n\r\n" + payload;
+    ::send(fd, resp.data(), resp.size(), 0);
+}
+
+string err_json(const string& msg) {
+    return "{\"error\":{\"message\":\"" + json_escape(msg) + "\"}}";
+}
+
+void handle_generate(int fd, const string& body, ServeEngine* engine, const BPETokenizer* tok) {
+    if (!engine) { send_json(fd, 404, err_json("no decoder loaded (start with --weights)")); return; }
     string prompt = json_str(body, "prompt");
     int max_tokens = (int)json_int(body, "max_tokens", 64);
     bool greedy = json_bool(body, "greedy", true);
@@ -273,19 +334,76 @@ void handle_conn(int fd, ServeEngine* engine, const BPETokenizer* tok) {
 
     GenResult r = engine->submit(move(req)).get();
     string text = tok->decode(r.tokens);
-    string payload = "{\"text\":\"" + json_escape(text) + "\",\"tokens\":" +
-                     to_string(r.tokens.size()) + ",\"stop_reason\":\"" +
-                     r.stop_reason + "\"}";
-    resp = "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: " +
-           to_string(payload.size()) + "\r\n\r\n" + payload;
-    ::send(fd, resp.data(), resp.size(), 0);
+    send_json(fd, 200, "{\"text\":\"" + json_escape(text) + "\",\"tokens\":" +
+                       to_string(r.tokens.size()) + ",\"stop_reason\":\"" +
+                       r.stop_reason + "\"}");
+}
+
+// POST /tag {"text": "...", "min_prob": 0.5}
+//  -> {"spans":[{"start":s,"end":e,"type":"NAME","score":0.97}], "tokens":n}
+// Offsets are unicode code point indices into text (Python str indices).
+void handle_tag(int fd, const string& body, const Encoder* enc, const BPETokenizer* tok) {
+    if (!enc) { send_json(fd, 404, err_json("no encoder loaded (start with --encoder)")); return; }
+    if (body.find("\"text\"") == string::npos) { send_json(fd, 400, err_json("missing text")); return; }
+    string text = json_str(body, "text");
+    float min_prob = (float)json_num(body, "min_prob", 0.5);
+    vector<int> starts, ends;
+    vector<int> ids = tok->encode_with_offsets(text, starts, ends);
+    vector<float> pr = enc->probs(ids);
+    vector<TagSpan> spans = enc->decode(text, pr, starts, ends, min_prob);
+    string out = "{\"spans\":[";
+    for (size_t i = 0; i < spans.size(); ++i) {
+        char sc[32];
+        snprintf(sc, sizeof(sc), "%.6f", spans[i].score);
+        if (i) out += ",";
+        out += "{\"start\":" + to_string(spans[i].start) + ",\"end\":" + to_string(spans[i].end) +
+               ",\"type\":\"" + spans[i].type + "\",\"score\":" + sc + "}";
+    }
+    out += "],\"tokens\":" + to_string(ids.size());
+    // "return_probs": true -> per-token label probabilities and BYTE offsets,
+    // so a caller can decode at several thresholds from one forward pass
+    // (eval/tune_thresholds.py; the Python decode mirrors the engine's)
+    if (json_bool(body, "return_probs", false)) {
+        const int NL = enc->config().n_labels;
+        string ps = ",\"starts\":[", es = ",\"ends\":[", pp = ",\"probs\":[";
+        char b[24];
+        for (size_t i = 0; i < ids.size(); ++i) {
+            if (i) { ps += ","; es += ","; pp += ","; }
+            ps += to_string(starts[i]);
+            es += to_string(ends[i]);
+            pp += "[";
+            for (int k = 0; k < NL; ++k) {
+                snprintf(b, sizeof(b), "%s%.6g", k ? "," : "", pr[i * NL + k]);
+                pp += b;
+            }
+            pp += "]";
+        }
+        out += ps + "]" + es + "]" + pp + "]";
+    }
+    out += "}";
+    send_json(fd, 200, out);
+}
+
+void handle_conn(int fd, ServeEngine* engine, const Encoder* enc, const BPETokenizer* tok) {
+    string body, path;
+    bool ok = recv_request(fd, body, path);
+    if (!ok) {
+        send_json(fd, 400, err_json("expected POST"));
+    } else if (path.rfind("/tag", 0) == 0) {
+        try { handle_tag(fd, body, enc, tok); }
+        catch (const exception& e) { send_json(fd, 500, err_json(e.what())); }
+    } else {
+        // /generate, and any other path for backward compatibility
+        try { handle_generate(fd, body, engine, tok); }
+        catch (const exception& e) { send_json(fd, 500, err_json(e.what())); }
+    }
     ::close(fd);
 }
 
 }  // namespace
 
-int run_http_server(ServeEngine& engine, const BPETokenizer& tok, int port,
-                    const std::string& host) {
+int run_http_server(ServeEngine* engine, const Encoder* encoder,
+                    const BPETokenizer& tok, int port, const std::string& host) {
     int srv = ::socket(AF_INET, SOCK_STREAM, 0);
     if (srv < 0) { perror("socket"); return 1; }
     int yes = 1;
@@ -301,13 +419,12 @@ int run_http_server(ServeEngine& engine, const BPETokenizer& tok, int port,
     addr.sin_port = htons((uint16_t)port);
     if (::bind(srv, (sockaddr*)&addr, sizeof(addr)) < 0) { perror("bind"); return 1; }
     if (::listen(srv, 64) < 0) { perror("listen"); return 1; }
-    printf("ForgeLM server listening on %s:%d  (POST /generate "
-           "{\"prompt\":..,\"max_tokens\":N,\"greedy\":true,\"stop\":[..]})\n",
-           host.c_str(), port);
+    printf("ForgeLM server listening on %s:%d  (POST /generate%s, POST /tag%s)\n",
+           host.c_str(), port, engine ? "" : " [off]", encoder ? "" : " [off]");
     while (true) {
         int cfd = ::accept(srv, nullptr, nullptr);
         if (cfd < 0) continue;
-        thread(handle_conn, cfd, &engine, &tok).detach();
+        thread(handle_conn, cfd, engine, encoder, &tok).detach();
     }
     return 0;
 }

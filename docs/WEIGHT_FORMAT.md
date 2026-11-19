@@ -112,3 +112,49 @@ n_special x (u16 id, u16 len, byte[len])  # utf-8 name, e.g. <|endoftext|>
 
 Special ids must be contiguous after the merge ids. `<|endoftext|>` is the
 document separator / stop token.
+
+---
+
+## `encoder.bin` (FLE1): PII tagging encoder
+
+Written by `train/encoder.py export`, read by `engine/src/encoder.cpp`.
+Bidirectional version of the v2 blocks (RoPE, RMSNorm, SwiGLU, no biases in
+the trunk, no causal mask), untied input embedding, and a linear tagging head
+with bias.
+
+### Header (256 bytes, zero-padded)
+
+| Offset | Type    | Field        | Meaning                                         |
+|-------:|---------|--------------|-------------------------------------------------|
+|   0    | char[4] | `magic`      | `'F','L','E','1'`                                |
+|   4    | int32   | `version`    | `1`                                              |
+|   8    | int32   | `vocab_size` | must equal the tokenizer's vocab                 |
+|  12    | int32   | `n_layer`    |                                                  |
+|  16    | int32   | `n_head`     |                                                  |
+|  20    | int32   | `n_embd`     | `C`                                              |
+|  24    | int32   | `block_size` | max tokens per window (rope table length)        |
+|  28    | int32   | `ffn_hidden` | `H`                                              |
+|  32    | int32   | `n_labels`   | `1 + 2 * K` (O, then B-/I- per type)             |
+|  36    | float32 | `rms_eps`    |                                                  |
+|  40    | float32 | `rope_theta` |                                                  |
+|  44    | int32   | `types_len`  | byte length of the type list                     |
+|  48    | bytes   | `types`      | comma-separated type names, e.g. `NAME,PHONE,...` |
+
+### Tensor data (float32, this order)
+
+```
+wte            [V, C]
+per layer:     rms_1 [C], c_attn [3C, C], c_proj [C, C], rms_2 [C],
+               w_gate [H, C], w_up [H, C], w_down [C, H]
+rms_f          [C]
+head.weight    [n_labels, C]
+head.bias      [n_labels]
+```
+
+Label `0` is O; label `1 + 2k` is `B-types[k]`, `2 + 2k` is `I-types[k]`.
+Decoding (thresholds, repair of I without B, score = mean token probability,
+byte to code point offsets) is specified in `train/tagging.py` and mirrored by
+`Encoder::decode`. Sequences longer than `block_size` run in windows with a
+`min(64, block_size / 4)` token margin; each token takes the window where it is
+most central. Parity: `engine/tests/test_encoder.cpp` (logits and windowed
+probabilities < 1e-4, identical spans).

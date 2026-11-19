@@ -1,0 +1,2 @@
+# Resume the 7M run from its step-4000 checkpoint in shared storage (it died on a full disk)
+enc_7m          @data/tag/syn_train.npz,@data/tag/syn_val.npz,@data/tag/nem_train.npz,@data/tag/nem_val.npz  $PY train/train_encoder.py --config configs/enc_7m.yaml --data-dir $LOCAL/data/tag --out-dir $OUT

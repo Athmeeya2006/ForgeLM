@@ -1,5 +1,5 @@
 """Integration tests against the running app with stubbed engine + upstream
-(CLAUDE.md Section 12)."""
+(docs/SPEC.md Section 12)."""
 
 from __future__ import annotations
 

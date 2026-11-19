@@ -1,5 +1,5 @@
 """Test fixtures: in-process stub servers for the forge-engine and the upstream
-OpenAI API, plus a TestClient wired to them (CLAUDE.md Section 12).
+OpenAI API, plus a TestClient wired to them (docs/SPEC.md Section 12).
 
 Stubs are real threaded HTTP servers (per the spec), so the httpx transport in
 engine_client and the chat passthrough are exercised for real.
@@ -29,6 +29,12 @@ def _valid_redaction(text: str) -> str:
         cursor = e["end"]
     out.append(text[cursor:])
     return "".join(out)
+
+
+def _good_tag_spans(text: str) -> list:
+    """Stub /tag response: the regex detector's spans, shaped like the engine's."""
+    return [{"start": e["start"], "end": e["end"], "type": e["type"], "score": 0.99}
+            for e in fallback.detect(text)]
 
 
 class SSE:
@@ -110,6 +116,8 @@ def stub_engine():
     stub = _Stub()
 
     def good(method, path, body):
+        if path.startswith("/tag"):          # a "good encoder": regex spans
+            return 200, {"spans": _good_tag_spans(body.get("text", "")), "tokens": 1}
         text = _extract_input(body.get("prompt", ""))
         return 200, {"text": _valid_redaction(text), "tokens": 1,
                      "stop_reason": "stop"}
@@ -143,6 +151,9 @@ def client(stub_engine, stub_upstream):
     from proxy.engine_client import EngineClient
 
     A.engine = EngineClient(base_url=stub_engine.url, timeout_s=5.0)
+    # the integration suite targets the validated generative Tier 3 path;
+    # proxy/tests/test_tagger.py covers the encoder (/tag) path
+    A.settings.tier3_mode = "generate"
     A.settings.upstream_base_url = stub_upstream.url
     A.settings.upstream_api_key = ""     # use incoming Authorization
     A.settings.anthropic_base_url = stub_upstream.url

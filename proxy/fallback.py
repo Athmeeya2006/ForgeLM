@@ -1,4 +1,4 @@
-"""Deterministic regex PII detector (CLAUDE.md 9.3).
+"""Deterministic regex PII detector (docs/SPEC.md 9.3).
 
 Used when the SLM output fails validation, or the engine is unreachable or times
 out. Emits the same entity structure as validator (list of {type, start, end,

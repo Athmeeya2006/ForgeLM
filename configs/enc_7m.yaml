@@ -1,0 +1,23 @@
+# PII tagging encoder, ~7.2M parameters (same trunk size as the decoder).
+model:
+  vocab_size: 4096
+  n_layer: 6
+  n_head: 6
+  n_embd: 288
+  block_size: 512
+  ffn_hidden: 768
+  dropout: 0.0
+sources: [syn, nem]          # data/tag/<source>_train.npz
+val_sources: [syn, nem]      # data/tag/<source>_val.npz (checkpoint selection)
+weights: {syn: 0.4, nem: 0.6}
+tokens_per_step: 32768
+max_steps: 20000
+warmup_steps: 500
+lr: 1.0e-3
+min_lr: 1.0e-4
+weight_decay: 0.1
+grad_clip: 1.0
+eval_interval: 1000
+log_interval: 200
+seed: 1337
+threads: 6

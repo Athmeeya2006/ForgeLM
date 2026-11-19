@@ -43,6 +43,7 @@ int main(int argc, char** argv) {
     string tpath = "weights/model.bin", dpath = "weights/draft.bin";
     string prompt = "Once upon a time";
     int n = 240, K = 4;
+    string tokpath;   // BPE tokenizer.bin for real models (default: byte ids)
     for (int i = 1; i < argc; ++i) {
         string a = argv[i];
         auto nx = [&]() { return (i + 1 < argc) ? argv[++i] : ""; };
@@ -51,11 +52,15 @@ int main(int argc, char** argv) {
         else if (a == "--prompt") prompt = nx();
         else if (a == "--n") n = atoi(nx());
         else if (a == "--K") K = atoi(nx());
+        else if (a == "--tokenizer") tokpath = nx();
     }
 
     flm::Model target(tpath), draft(dpath);
     flm::ByteTokenizer tok;
-    vector<int> ids = tok.encode(prompt);
+    flm::BPETokenizer bpe;
+    vector<int> ids;
+    if (!tokpath.empty()) { bpe.load(tokpath); ids = bpe.encode_with_specials(prompt); }
+    else ids = tok.encode(prompt);
     if (ids.empty()) ids.push_back(0);
 
     printf("target C=%d L=%d | draft C=%d L=%d | K=%d | prompt=%d tok, gen=%d\n",
@@ -88,6 +93,7 @@ int main(int argc, char** argv) {
     printf("greedy     : %zu tok in %.4fs = %.1f tok/s\n", g.size(), gs, g.size() / gs);
     printf("speculative: %zu tok in %.4fs = %.1f tok/s  (%.2fx vs greedy)\n",
                 s.size(), ss, s.size() / ss, (s.size() / ss) / (g.size() / gs));
-    printf("\nsample: %s%s\n", prompt.c_str(), tok.decode(s).c_str());
+    printf("\nsample: %s%s\n", prompt.c_str(),
+           tokpath.empty() ? tok.decode(s).c_str() : bpe.decode(s).c_str());
     return mism ? 1 : 0;
 }

@@ -1,0 +1,2 @@
+# Live preemption probe: a real SLURM wall-clock signal, requeue and resume (CPU, tiny model)
+requeue_probe  -  $PY train/train_encoder.py --config configs/enc_smoke.yaml --max-steps 100000 --device cpu --threads 2 --data-dir data/tag --out-dir $OUT --ckpt-dir $OUT

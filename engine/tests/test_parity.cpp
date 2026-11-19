@@ -1,5 +1,5 @@
 // Parity test: the C++ forward pass must match the PyTorch golden reference.
-// This is the gate for everything after Phase 2 (CLAUDE.md  section 3).
+// This is the gate for everything after Phase 2 (docs/SPEC.md section 4).
 //
 //   parity <model.bin> <golden_tokens.bin> <golden_logits.bin> [abs_tol]
 //

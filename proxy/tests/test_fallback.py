@@ -1,4 +1,4 @@
-"""Fallback regex detector unit tests (CLAUDE.md Section 12 / 9.3)."""
+"""Fallback regex detector unit tests (docs/SPEC.md Section 12 / 9.3)."""
 
 from proxy import fallback
 

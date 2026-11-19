@@ -148,6 +148,21 @@ std::vector<int> BPETokenizer::encode(const std::string& text) const {
     return out;
 }
 
+std::vector<int> BPETokenizer::encode_with_offsets(const std::string& text,
+                                                   std::vector<int>& starts,
+                                                   std::vector<int>& ends) const {
+    std::vector<int> ids = encode(text);
+    starts.resize(ids.size());
+    ends.resize(ids.size());
+    int pos = 0;
+    for (size_t i = 0; i < ids.size(); ++i) {
+        starts[i] = pos;
+        pos += (int)vocab_[ids[i]].size();
+        ends[i] = pos;
+    }
+    return ids;
+}
+
 int BPETokenizer::special_id(const std::string& name) const {
     auto it = special_ids_.find(name);
     return it == special_ids_.end() ? -1 : it->second;

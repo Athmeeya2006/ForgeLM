@@ -1,0 +1,5 @@
+{"url": "http://gnode007:8090", "model": "qwen2.5-7b-instruct-q4_k_m",
+ "gguf": "Qwen2.5-7B-Instruct-Q4_K_M.gguf", "gguf_sha256": "65b8fcd92af6b4fefa935c625d1ac27ea29dcb6ee14589c55a8f115ceaaa1423", "source": "https://huggingface.co/bartowski/Qwen2.5-7B-Instruct-GGUF/resolve/main/Qwen2.5-7B-Instruct-Q4_K_M.gguf",
+ "license": "Apache-2.0", "llama_cpp_commit": "b0448904084fb28b363b3491a2922ee3360d9bbd",
+ "gpu": "NVIDIA GeForce GTX 1080 Ti",
+ "slurm_job": "91632", "started": "2026-11-19T04:58:57+05:30"}

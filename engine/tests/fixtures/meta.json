@@ -1,0 +1,850 @@
+{
+  "generator": "tools/make_test_fixtures.py",
+  "seed": 1337,
+  "torch": "2.12.1+cpu",
+  "config": {
+    "vocab_size": 300,
+    "n_layer": 2,
+    "n_head": 2,
+    "n_embd": 32,
+    "block_size": 256,
+    "ffn_hidden": 64,
+    "rope_theta": 10000.0,
+    "rms_eps": 1e-05,
+    "dropout": 0.0
+  },
+  "params": 30240,
+  "prompt": "<|input|>Contact Priya Sharma at +91 98765 43210 about invoice 224.<|redact|>",
+  "n_prompt_tokens": 48,
+  "min_argmax_margin": 0.013389,
+  "tokenizer_cases": 17,
+  "encoder": {
+    "seed": 1348,
+    "config": {
+      "vocab_size": 300,
+      "n_layer": 2,
+      "n_head": 2,
+      "n_embd": 32,
+      "block_size": 32,
+      "ffn_hidden": 64,
+      "n_labels": 19,
+      "rope_theta": 10000.0,
+      "rms_eps": 1e-05,
+      "dropout": 0.0
+    },
+    "params": 30867,
+    "n_tokens": 173,
+    "n_spans": 114,
+    "min_decode_margin": 0.001925,
+    "spans": [
+      {
+        "start": 0,
+        "end": 1,
+        "type": "CARD",
+        "score": 0.840801,
+        "text": "E"
+      },
+      {
+        "start": 1,
+        "end": 2,
+        "type": "ID",
+        "score": 0.301672,
+        "text": "s"
+      },
+      {
+        "start": 3,
+        "end": 5,
+        "type": "SSN",
+        "score": 0.290529,
+        "text": "al"
+      },
+      {
+        "start": 5,
+        "end": 7,
+        "type": "DOB",
+        "score": 0.362277,
+        "text": "at"
+      },
+      {
+        "start": 7,
+        "end": 9,
+        "type": "NAME",
+        "score": 0.387836,
+        "text": "io"
+      },
+      {
+        "start": 9,
+        "end": 10,
+        "type": "CARD",
+        "score": 0.354596,
+        "text": "n"
+      },
+      {
+        "start": 12,
+        "end": 13,
+        "type": "ID",
+        "score": 0.275823,
+        "text": "P"
+      },
+      {
+        "start": 13,
+        "end": 14,
+        "type": "NAME",
+        "score": 0.570642,
+        "text": "r"
+      },
+      {
+        "start": 14,
+        "end": 16,
+        "type": "ACCOUNT",
+        "score": 0.300508,
+        "text": "iy"
+      },
+      {
+        "start": 16,
+        "end": 17,
+        "type": "PHONE",
+        "score": 0.445884,
+        "text": "a"
+      },
+      {
+        "start": 19,
+        "end": 22,
+        "type": "NAME",
+        "score": 0.589415,
+        "text": "har"
+      },
+      {
+        "start": 23,
+        "end": 24,
+        "type": "PHONE",
+        "score": 0.365202,
+        "text": "a"
+      },
+      {
+        "start": 25,
+        "end": 26,
+        "type": "EMAIL",
+        "score": 0.367261,
+        "text": "("
+      },
+      {
+        "start": 26,
+        "end": 27,
+        "type": "SSN",
+        "score": 0.639468,
+        "text": "+"
+      },
+      {
+        "start": 27,
+        "end": 28,
+        "type": "NAME",
+        "score": 0.362619,
+        "text": "9"
+      },
+      {
+        "start": 28,
+        "end": 29,
+        "type": "DOB",
+        "score": 0.343197,
+        "text": "1"
+      },
+      {
+        "start": 30,
+        "end": 33,
+        "type": "SSN",
+        "score": 0.320314,
+        "text": "987"
+      },
+      {
+        "start": 33,
+        "end": 34,
+        "type": "SSN",
+        "score": 0.716176,
+        "text": "6"
+      },
+      {
+        "start": 34,
+        "end": 35,
+        "type": "PHONE",
+        "score": 0.295623,
+        "text": "5"
+      },
+      {
+        "start": 36,
+        "end": 37,
+        "type": "DOB",
+        "score": 0.458754,
+        "text": "4"
+      },
+      {
+        "start": 37,
+        "end": 38,
+        "type": "SSN",
+        "score": 0.371279,
+        "text": "3"
+      },
+      {
+        "start": 38,
+        "end": 39,
+        "type": "ACCOUNT",
+        "score": 0.78279,
+        "text": "2"
+      },
+      {
+        "start": 39,
+        "end": 40,
+        "type": "DOB",
+        "score": 0.248599,
+        "text": "1"
+      },
+      {
+        "start": 40,
+        "end": 41,
+        "type": "SSN",
+        "score": 0.475687,
+        "text": "0"
+      },
+      {
+        "start": 41,
+        "end": 42,
+        "type": "CARD",
+        "score": 0.389569,
+        "text": ")"
+      },
+      {
+        "start": 43,
+        "end": 44,
+        "type": "PHONE",
+        "score": 0.228873,
+        "text": "w"
+      },
+      {
+        "start": 44,
+        "end": 45,
+        "type": "SSN",
+        "score": 0.258788,
+        "text": "r"
+      },
+      {
+        "start": 45,
+        "end": 46,
+        "type": "NAME",
+        "score": 0.228241,
+        "text": "o"
+      },
+      {
+        "start": 47,
+        "end": 48,
+        "type": "DOB",
+        "score": 0.322228,
+        "text": "e"
+      },
+      {
+        "start": 49,
+        "end": 50,
+        "type": "NAME",
+        "score": 0.286936,
+        "text": "f"
+      },
+      {
+        "start": 50,
+        "end": 51,
+        "type": "EMAIL",
+        "score": 0.453174,
+        "text": "r"
+      },
+      {
+        "start": 51,
+        "end": 52,
+        "type": "PHONE",
+        "score": 0.501359,
+        "text": "o"
+      },
+      {
+        "start": 55,
+        "end": 56,
+        "type": "ACCOUNT",
+        "score": 0.358128,
+        "text": "r"
+      },
+      {
+        "start": 56,
+        "end": 58,
+        "type": "NAME",
+        "score": 0.371212,
+        "text": "iy"
+      },
+      {
+        "start": 60,
+        "end": 61,
+        "type": "DOB",
+        "score": 0.484033,
+        "text": "e"
+      },
+      {
+        "start": 61,
+        "end": 62,
+        "type": "PHONE",
+        "score": 0.452481,
+        "text": "x"
+      },
+      {
+        "start": 62,
+        "end": 65,
+        "type": "NAME",
+        "score": 0.312436,
+        "text": "amp"
+      },
+      {
+        "start": 68,
+        "end": 70,
+        "type": "NAME",
+        "score": 0.307109,
+        "text": "co"
+      },
+      {
+        "start": 70,
+        "end": 71,
+        "type": "SSN",
+        "score": 0.145722,
+        "text": "m"
+      },
+      {
+        "start": 72,
+        "end": 73,
+        "type": "EMAIL",
+        "score": 0.72637,
+        "text": "a"
+      },
+      {
+        "start": 73,
+        "end": 74,
+        "type": "ACCOUNT",
+        "score": 0.305923,
+        "text": "b"
+      },
+      {
+        "start": 74,
+        "end": 75,
+        "type": "PHONE",
+        "score": 0.381512,
+        "text": "o"
+      },
+      {
+        "start": 78,
+        "end": 81,
+        "type": "CARD",
+        "score": 0.406409,
+        "text": "the"
+      },
+      {
+        "start": 82,
+        "end": 83,
+        "type": "PHONE",
+        "score": 0.294863,
+        "text": "c"
+      },
+      {
+        "start": 83,
+        "end": 84,
+        "type": "ACCOUNT",
+        "score": 0.170104,
+        "text": "a"
+      },
+      {
+        "start": 84,
+        "end": 85,
+        "type": "ACCOUNT",
+        "score": 0.205304,
+        "text": "f"
+      },
+      {
+        "start": 85,
+        "end": 86,
+        "type": "SSN",
+        "score": 0.16729,
+        "text": "\u00e9"
+      },
+      {
+        "start": 87,
+        "end": 88,
+        "type": "CARD",
+        "score": 0.28952,
+        "text": "o"
+      },
+      {
+        "start": 88,
+        "end": 89,
+        "type": "NAME",
+        "score": 0.24202,
+        "text": "n"
+      },
+      {
+        "start": 90,
+        "end": 91,
+        "type": "EMAIL",
+        "score": 0.369522,
+        "text": "1"
+      },
+      {
+        "start": 94,
+        "end": 95,
+        "type": "DOB",
+        "score": 0.644788,
+        "text": "G"
+      },
+      {
+        "start": 96,
+        "end": 97,
+        "type": "DOB",
+        "score": 0.451075,
+        "text": "R"
+      },
+      {
+        "start": 97,
+        "end": 98,
+        "type": "EMAIL",
+        "score": 0.246906,
+        "text": "o"
+      },
+      {
+        "start": 98,
+        "end": 99,
+        "type": "ACCOUNT",
+        "score": 0.383325,
+        "text": "a"
+      },
+      {
+        "start": 102,
+        "end": 103,
+        "type": "ACCOUNT",
+        "score": 0.305008,
+        "text": "B"
+      },
+      {
+        "start": 103,
+        "end": 104,
+        "type": "DOB",
+        "score": 0.615756,
+        "text": "e"
+      },
+      {
+        "start": 104,
+        "end": 105,
+        "type": "SSN",
+        "score": 0.155152,
+        "text": "n"
+      },
+      {
+        "start": 105,
+        "end": 106,
+        "type": "DOB",
+        "score": 0.379521,
+        "text": "g"
+      },
+      {
+        "start": 114,
+        "end": 116,
+        "type": "NAME",
+        "score": 0.274496,
+        "text": "00"
+      },
+      {
+        "start": 116,
+        "end": 117,
+        "type": "DOB",
+        "score": 0.29934,
+        "text": "0"
+      },
+      {
+        "start": 117,
+        "end": 118,
+        "type": "DOB",
+        "score": 0.311643,
+        "text": "1"
+      },
+      {
+        "start": 120,
+        "end": 121,
+        "type": "PHONE",
+        "score": 0.681837,
+        "text": "C"
+      },
+      {
+        "start": 121,
+        "end": 123,
+        "type": "NAME",
+        "score": 0.390988,
+        "text": "al"
+      },
+      {
+        "start": 123,
+        "end": 124,
+        "type": "PHONE",
+        "score": 0.422475,
+        "text": "l"
+      },
+      {
+        "start": 125,
+        "end": 126,
+        "type": "SSN",
+        "score": 0.409708,
+        "text": "J"
+      },
+      {
+        "start": 128,
+        "end": 129,
+        "type": "CARD",
+        "score": 0.16008,
+        "text": "n"
+      },
+      {
+        "start": 130,
+        "end": 131,
+        "type": "DOB",
+        "score": 0.441867,
+        "text": "S"
+      },
+      {
+        "start": 131,
+        "end": 132,
+        "type": "PHONE",
+        "score": 0.38824,
+        "text": "m"
+      },
+      {
+        "start": 132,
+        "end": 134,
+        "type": "ACCOUNT",
+        "score": 0.313902,
+        "text": "it"
+      },
+      {
+        "start": 134,
+        "end": 135,
+        "type": "ADDRESS",
+        "score": 0.208438,
+        "text": "h"
+      },
+      {
+        "start": 136,
+        "end": 137,
+        "type": "SSN",
+        "score": 0.619469,
+        "text": "a"
+      },
+      {
+        "start": 139,
+        "end": 140,
+        "type": "ACCOUNT",
+        "score": 0.322656,
+        "text": "5"
+      },
+      {
+        "start": 140,
+        "end": 141,
+        "type": "SSN",
+        "score": 0.290419,
+        "text": "5"
+      },
+      {
+        "start": 141,
+        "end": 142,
+        "type": "PHONE",
+        "score": 0.172678,
+        "text": "5"
+      },
+      {
+        "start": 142,
+        "end": 143,
+        "type": "ID",
+        "score": 0.498244,
+        "text": "-"
+      },
+      {
+        "start": 143,
+        "end": 144,
+        "type": "SSN",
+        "score": 0.494906,
+        "text": "8"
+      },
+      {
+        "start": 145,
+        "end": 146,
+        "type": "CARD",
+        "score": 0.34764,
+        "text": "7"
+      },
+      {
+        "start": 146,
+        "end": 147,
+        "type": "SSN",
+        "score": 0.669835,
+        "text": "-"
+      },
+      {
+        "start": 148,
+        "end": 149,
+        "type": "CARD",
+        "score": 0.553607,
+        "text": "3"
+      },
+      {
+        "start": 150,
+        "end": 151,
+        "type": "DOB",
+        "score": 0.308176,
+        "text": "9"
+      },
+      {
+        "start": 152,
+        "end": 153,
+        "type": "DOB",
+        "score": 0.472943,
+        "text": "o"
+      },
+      {
+        "start": 153,
+        "end": 154,
+        "type": "EMAIL",
+        "score": 0.42519,
+        "text": "r"
+      },
+      {
+        "start": 155,
+        "end": 156,
+        "type": "PHONE",
+        "score": 0.377048,
+        "text": "m"
+      },
+      {
+        "start": 156,
+        "end": 157,
+        "type": "PHONE",
+        "score": 0.440746,
+        "text": "a"
+      },
+      {
+        "start": 157,
+        "end": 158,
+        "type": "CARD",
+        "score": 0.450125,
+        "text": "i"
+      },
+      {
+        "start": 158,
+        "end": 159,
+        "type": "PHONE",
+        "score": 0.519835,
+        "text": "l"
+      },
+      {
+        "start": 160,
+        "end": 161,
+        "type": "NAME",
+        "score": 0.374931,
+        "text": "j"
+      },
+      {
+        "start": 161,
+        "end": 162,
+        "type": "EMAIL",
+        "score": 0.327301,
+        "text": "."
+      },
+      {
+        "start": 163,
+        "end": 166,
+        "type": "EMAIL",
+        "score": 0.340769,
+        "text": "mit"
+      },
+      {
+        "start": 168,
+        "end": 170,
+        "type": "NAME",
+        "score": 0.593697,
+        "text": "ex"
+      },
+      {
+        "start": 170,
+        "end": 172,
+        "type": "SSN",
+        "score": 0.227351,
+        "text": "am"
+      },
+      {
+        "start": 173,
+        "end": 175,
+        "type": "PHONE",
+        "score": 0.387444,
+        "text": "le"
+      },
+      {
+        "start": 175,
+        "end": 176,
+        "type": "PHONE",
+        "score": 0.417969,
+        "text": "."
+      },
+      {
+        "start": 176,
+        "end": 177,
+        "type": "PHONE",
+        "score": 0.336639,
+        "text": "o"
+      },
+      {
+        "start": 177,
+        "end": 178,
+        "type": "PHONE",
+        "score": 0.24862,
+        "text": "r"
+      },
+      {
+        "start": 178,
+        "end": 179,
+        "type": "SSN",
+        "score": 0.37389,
+        "text": "g"
+      },
+      {
+        "start": 181,
+        "end": 182,
+        "type": "DOB",
+        "score": 0.234282,
+        "text": "e"
+      },
+      {
+        "start": 182,
+        "end": 183,
+        "type": "PHONE",
+        "score": 0.545794,
+        "text": "f"
+      },
+      {
+        "start": 183,
+        "end": 184,
+        "type": "PHONE",
+        "score": 0.426669,
+        "text": "o"
+      },
+      {
+        "start": 187,
+        "end": 188,
+        "type": "PHONE",
+        "score": 0.240265,
+        "text": "1"
+      },
+      {
+        "start": 188,
+        "end": 189,
+        "type": "SSN",
+        "score": 0.260229,
+        "text": "2"
+      },
+      {
+        "start": 190,
+        "end": 191,
+        "type": "DOB",
+        "score": 0.234302,
+        "text": "M"
+      },
+      {
+        "start": 193,
+        "end": 194,
+        "type": "DOB",
+        "score": 0.260249,
+        "text": "c"
+      },
+      {
+        "start": 194,
+        "end": 195,
+        "type": "ADDRESS",
+        "score": 0.255135,
+        "text": "h"
+      },
+      {
+        "start": 196,
+        "end": 197,
+        "type": "DOB",
+        "score": 0.319915,
+        "text": "2"
+      },
+      {
+        "start": 197,
+        "end": 198,
+        "type": "CARD",
+        "score": 0.480349,
+        "text": "0"
+      },
+      {
+        "start": 198,
+        "end": 200,
+        "type": "SSN",
+        "score": 0.280375,
+        "text": "24"
+      },
+      {
+        "start": 202,
+        "end": 203,
+        "type": "CARD",
+        "score": 0.24473,
+        "text": "\u00dc"
+      },
+      {
+        "start": 203,
+        "end": 204,
+        "type": "CARD",
+        "score": 0.378356,
+        "text": "n"
+      },
+      {
+        "start": 204,
+        "end": 205,
+        "type": "SSN",
+        "score": 0.420308,
+        "text": "\u00ef"
+      },
+      {
+        "start": 205,
+        "end": 206,
+        "type": "DOB",
+        "score": 0.257984,
+        "text": "c"
+      },
+      {
+        "start": 208,
+        "end": 209,
+        "type": "SSN",
+        "score": 0.310963,
+        "text": "e"
+      },
+      {
+        "start": 211,
+        "end": 212,
+        "type": "ADDRESS",
+        "score": 0.446693,
+        "text": "k"
+      },
+      {
+        "start": 212,
+        "end": 213,
+        "type": "NAME",
+        "score": 0.257595,
+        "text": "."
+      }
+    ]
+  },
+  "sha256": {
+    "tokenizer.bin": "1246dc8df03164ce5e8b0663d6703a6be5b705dc7b8b5db03406b8319047b12c",
+    "model.bin": "7637af63219b78af1d2214dda0f03e0eeb151fdba1e48d9c23a177b9f96fba6e",
+    "golden_tokens.bin": "c311d4cae75d27adbf28c511fa2f683d5c1ab6bb38d5d0c4db5d45aee35adc28",
+    "golden_logits.bin": "ef96d7c698c69937d9e00be35a1e9efe1a5ae67da5396f9c68b65594012a6708",
+    "tok_golden.bin": "092a5510f99c6bb7397a10a31b8d67eac88ecb604e8f5b186e065f65f944a64f",
+    "tok_offsets.bin": "00dbf8f96c45ceb7ac22ba93f546930fe178aface5d0a4b2d1c6a0279b0d35aa",
+    "encoder.bin": "f4d4ca7287dbbe8d52a4266c78cca2cd2b8f43e7181497c9ccf2aaeb6b21098a",
+    "enc_golden.bin": "39d14dadabd6727b423ad025e71e6f958705f137450b6a2b7ec8389fd2bf6e57"
+  }
+}

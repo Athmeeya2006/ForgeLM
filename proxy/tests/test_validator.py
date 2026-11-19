@@ -1,4 +1,4 @@
-"""Validator unit tests (CLAUDE.md Section 12 / 9.1)."""
+"""Validator unit tests (docs/SPEC.md Section 12 / 9.1)."""
 
 from proxy.validator import validate
 

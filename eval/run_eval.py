@@ -1,4 +1,4 @@
-"""Evaluate the firewall on the held-out test set (CLAUDE.md 11.1, 11.4).
+"""Evaluate the firewall on the held-out test set (docs/SPEC.md 11.1, 11.4).
 
 Runs the REAL /redact code path (proxy.redactor, imported not re-implemented)
 over data/pii_test.jsonl, in two configurations:

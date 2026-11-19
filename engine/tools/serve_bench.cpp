@@ -18,10 +18,13 @@ using namespace std;
 
 using clk = chrono::steady_clock;
 
+static string g_tokpath;   // BPE tokenizer.bin for real models (default: byte ids)
+
 static double run(const flm::Model& model, int reqs, int n, int max_batch,
                   int tpb, const string& prompt) {
-    flm::ByteTokenizer tok;
-    vector<int> p = tok.encode(prompt);
+    vector<int> p;
+    if (!g_tokpath.empty()) { flm::BPETokenizer bpe(g_tokpath); p = bpe.encode_with_specials(prompt); }
+    else { flm::ByteTokenizer tok; p = tok.encode(prompt); }
     int per_seq_blocks = ((int)p.size() + n + tpb - 1) / tpb + 1;
     int blocks = max_batch * per_seq_blocks + 4;
     flm::ServeEngine engine(model, tpb, blocks, max_batch);
@@ -55,6 +58,7 @@ int main(int argc, char** argv) {
         else if (a == "--n") n = atoi(nx());
         else if (a == "--quant") quant = atoi(nx());
         else if (a == "--prompt") prompt = nx();
+        else if (a == "--tokenizer") g_tokpath = nx();
     }
     flm::Model model(weights);
     if (quant > 0) model.quantize(quant);

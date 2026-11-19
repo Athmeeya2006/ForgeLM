@@ -1,4 +1,4 @@
-"""Span-level scoring shared by the eval scripts (CLAUDE.md 11).
+"""Span-level scoring shared by the eval scripts (docs/SPEC.md 11).
 
 Gold and predicted entities are lists of (type, start, end). We score under two
 regimes: exact (identical start, end, type) and overlap (any character overlap

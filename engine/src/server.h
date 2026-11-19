@@ -17,6 +17,7 @@
 
 #include <string>
 
+#include "encoder.h"
 #include "model.h"
 #include "paged_cache.h"
 #include "sampler.h"
@@ -90,7 +91,10 @@ private:
 // Returns {"text": "...", "tokens": N, "stop_reason": "stop"|"length"}.
 // The tokenizer resolves stop strings to ids and encodes the prompt WITH
 // specials recognized. Runs until the process is killed.
-int run_http_server(ServeEngine& engine, const BPETokenizer& tok, int port,
+// POST /tag {"text": "...", "min_prob": 0.5} -> {"spans":[{start,end,type,score}]}
+// runs the encoder (if loaded). Either engine or encoder may be null.
+int run_http_server(ServeEngine* engine, const Encoder* encoder,
+                    const BPETokenizer& tok, int port,
                     const std::string& host = "127.0.0.1");
 
 }  // namespace flm

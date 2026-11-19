@@ -50,6 +50,12 @@ public:
     // their single special id. The firewall inserts these, so the server uses
     // this path. Mirror of BPETokenizer.encode_with_specials in Python.
     std::vector<int> encode_with_specials(const std::string& text) const;
+    // Plain encode plus per-token BYTE offsets [starts[i], ends[i]) into text.
+    // Byte-level BPE tokens concatenate back to the input, so offsets are the
+    // running sum of token byte lengths (mirror of Python encode_with_offsets).
+    std::vector<int> encode_with_offsets(const std::string& text,
+                                         std::vector<int>& starts,
+                                         std::vector<int>& ends) const;
     std::string decode(const std::vector<int>& ids) const;
     // Raw bytes of one token (may be an incomplete utf-8 sequence; streaming
     // callers must buffer until valid utf-8 - see server.cpp).

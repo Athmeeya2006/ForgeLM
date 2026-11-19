@@ -1,0 +1,2 @@
+# 62M encoder alone (restarted with 12k steps)
+enc_60m         @data/tag/syn_train.npz,@data/tag/syn_val.npz,@data/tag/nem_train.npz,@data/tag/nem_val.npz  $PY train/train_encoder.py --config configs/enc_60m.yaml --data-dir $LOCAL/data/tag --out-dir $OUT --ckpt-dir $CKPT

@@ -1,0 +1,16 @@
+# Pinned environment for cluster jobs (tools/slurm/env.sh builds it per node
+# on local SSD; the env path includes a hash of this file). torch comes from
+# the PyTorch cu126 index (keeps sm_61 kernels for the GTX 1080 Ti).
+torch==2.7.1
+numpy==2.2.6
+pyyaml==6.0.2
+pyarrow==20.0.0
+pytest==8.4.1
+# firewall + eval (CPU jobs)
+fastapi==0.116.1
+uvicorn==0.35.0
+httpx==0.28.1
+python-multipart==0.0.20
+# pretrained comparison baseline only (never shipped, never imported by the firewall)
+transformers==4.53.2
+safetensors==0.5.3

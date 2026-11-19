@@ -1,0 +1,196 @@
+{
+  "min_prob": 0.15,
+  "per_type": {
+    "NAME": 0.0,
+    "PHONE": 0.35,
+    "EMAIL": 0.85,
+    "ADDRESS": 0.5,
+    "ACCOUNT": 0.3,
+    "CARD": 0.25,
+    "SSN": 0.65,
+    "DOB": 0.65,
+    "ID": 0.0
+  },
+  "objective": "F2 (recall-first), typed overlap, mean of syn_val and nem_val",
+  "model": "hf_distilbert",
+  "validation": {
+    "syn_val": {
+      "path": "data/pii_val.jsonl",
+      "sha256": "59ec6de356d34bc6679f25fd83ae0d55c9aa4777b7a532576bd01e65d8efee76",
+      "rows": 3000
+    },
+    "nem_val": {
+      "path": "train-00000-of-00001.parquet",
+      "sha256": "9cb1a88c339ab84ddbc35ccdde4f6bb713300f5585881f9e02b8db1e0dfdbece",
+      "rows": 2140,
+      "split": "sha1(uid) % 50 == 0"
+    }
+  },
+  "grid": {
+    "0.15": {
+      "mean_f2": 0.9898,
+      "per_type": {
+        "NAME": {
+          "f2": 0.9916,
+          "thr": 0.0
+        },
+        "PHONE": {
+          "f2": 0.9894,
+          "thr": 0.35
+        },
+        "EMAIL": {
+          "f2": 0.9982,
+          "thr": 0.85
+        },
+        "ADDRESS": {
+          "f2": 0.9788,
+          "thr": 0.5
+        },
+        "ACCOUNT": {
+          "f2": 0.98,
+          "thr": 0.3
+        },
+        "CARD": {
+          "f2": 0.9963,
+          "thr": 0.25
+        },
+        "SSN": {
+          "f2": 0.9893,
+          "thr": 0.65
+        },
+        "DOB": {
+          "f2": 0.9993,
+          "thr": 0.65
+        },
+        "ID": {
+          "f2": 0.9851,
+          "thr": 0.0
+        }
+      }
+    },
+    "0.25": {
+      "mean_f2": 0.9897,
+      "per_type": {
+        "NAME": {
+          "f2": 0.9918,
+          "thr": 0.0
+        },
+        "PHONE": {
+          "f2": 0.9894,
+          "thr": 0.35
+        },
+        "EMAIL": {
+          "f2": 0.9982,
+          "thr": 0.85
+        },
+        "ADDRESS": {
+          "f2": 0.9789,
+          "thr": 0.3
+        },
+        "ACCOUNT": {
+          "f2": 0.98,
+          "thr": 0.3
+        },
+        "CARD": {
+          "f2": 0.9963,
+          "thr": 0.25
+        },
+        "SSN": {
+          "f2": 0.9893,
+          "thr": 0.65
+        },
+        "DOB": {
+          "f2": 0.9993,
+          "thr": 0.65
+        },
+        "ID": {
+          "f2": 0.9845,
+          "thr": 0.2
+        }
+      }
+    },
+    "0.35": {
+      "mean_f2": 0.9896,
+      "per_type": {
+        "NAME": {
+          "f2": 0.9907,
+          "thr": 0.35
+        },
+        "PHONE": {
+          "f2": 0.9891,
+          "thr": 0.3
+        },
+        "EMAIL": {
+          "f2": 0.9982,
+          "thr": 0.85
+        },
+        "ADDRESS": {
+          "f2": 0.979,
+          "thr": 0.4
+        },
+        "ACCOUNT": {
+          "f2": 0.98,
+          "thr": 0.3
+        },
+        "CARD": {
+          "f2": 0.9964,
+          "thr": 0.0
+        },
+        "SSN": {
+          "f2": 0.9893,
+          "thr": 0.65
+        },
+        "DOB": {
+          "f2": 0.9993,
+          "thr": 0.65
+        },
+        "ID": {
+          "f2": 0.9842,
+          "thr": 0.25
+        }
+      }
+    },
+    "0.5": {
+      "mean_f2": 0.9891,
+      "per_type": {
+        "NAME": {
+          "f2": 0.9894,
+          "thr": 0.0
+        },
+        "PHONE": {
+          "f2": 0.9891,
+          "thr": 0.35
+        },
+        "EMAIL": {
+          "f2": 0.9981,
+          "thr": 0.85
+        },
+        "ADDRESS": {
+          "f2": 0.9788,
+          "thr": 0.55
+        },
+        "ACCOUNT": {
+          "f2": 0.98,
+          "thr": 0.35
+        },
+        "CARD": {
+          "f2": 0.9964,
+          "thr": 0.0
+        },
+        "SSN": {
+          "f2": 0.9884,
+          "thr": 0.55
+        },
+        "DOB": {
+          "f2": 0.9993,
+          "thr": 0.65
+        },
+        "ID": {
+          "f2": 0.9826,
+          "thr": 0.0
+        }
+      }
+    }
+  },
+  "note": "tuned on validation data only; never on any test split"
+}

@@ -1,0 +1,2 @@
+{"step": 0, "planner": {"tool": "query_records", "args": {"sql": "SELECT SUM(amount) FROM orders WHERE customer_id = (SELECT id FROM customers WHERE name = 'Colin Jacob')"}}, "local_args_sha256": {"sql": "b2b1dc57aab193ca"}, "restored": [["sql", "NAME"], ["sql", "NAME"]], "blocked": null, "ok": true}
+{"step": 1, "planner": {"answer": "The total amount of all orders placed by Colin Jacob is $1166.4."}}

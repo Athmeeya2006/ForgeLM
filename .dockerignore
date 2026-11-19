@@ -8,6 +8,7 @@ eval
 results
 tests
 tools
+!tools/fetch_weights.sh
 extension
 docs
 *.pt

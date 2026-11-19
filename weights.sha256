@@ -1,0 +1,5 @@
+# Published model weights, checked by tools/fetch_weights.sh.
+# tag: weights-v1
+# Decoder redaction model (FLM2, 7.16M params, configs/slm.yaml) and its tokenizer (FLT1).
+ba3235643539c6a35118722e251f7ceef65ec8125005853aafd90e43ca1002a6  model.bin
+939901aa0aa5b3e88a621d5169c892cac25c4bb2c832e59491566edf3644f0df  tokenizer.bin

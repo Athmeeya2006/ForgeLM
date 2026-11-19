@@ -1,0 +1,6 @@
+# Retrain the redaction decoder on one GPU (configs/slm_ada.yaml).
+# Run the CPU data steps first:
+#   tools/slurm/submit.sh cpu 16 -- env STEPS=data,prep bash tools/train_ada.sh
+# then:  tools/slurm/submit.sh gpu tools/slurm/tasks/decoder_retrain.tsv
+# name    stage-list    command
+slm_ada  @data/pii_train.tokens.npy,@data/pii_train.mask.npy,@data/pii_val.tokens.npy,@data/pii_val.mask.npy  STEPS=train CONFIG=configs/slm_ada.yaml DATA_PREFIX=$LOCAL/data/pii OUT_DIR=$OUT bash tools/train_ada.sh

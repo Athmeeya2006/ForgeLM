@@ -1,4 +1,4 @@
-"""Mapping / numbering / restore unit tests (CLAUDE.md Section 12 / 9.2)."""
+"""Mapping / numbering / restore unit tests (docs/SPEC.md Section 12 / 9.2)."""
 
 import random
 import string

@@ -27,9 +27,10 @@ test = ["pytest>=8.0", "piexif>=1.1"]
 [project.scripts]
 forge-redact = "proxy.cli:main_redact"
 forge-firewall = "proxy.cli:main_serve"
+forge-agent = "agent.cli:main"
 
 [tool.setuptools]
-packages = ["proxy", "proxy.ingest"]
+packages = ["proxy", "proxy.ingest", "proxy.rag", "agent", "agent.bench"]
 
 [tool.setuptools.package-data]
 proxy = ["static/*.html", "policies/*.txt"]

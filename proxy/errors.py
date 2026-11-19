@@ -1,5 +1,5 @@
 """Error responses. Firewall endpoints use {"error": {"code","message"}}
-(CLAUDE.md 10); the Anthropic-compatible endpoint uses Anthropic's shape so
+(docs/SPEC.md 10); the Anthropic-compatible endpoint uses Anthropic's shape so
 SDKs and Claude Code surface the message to the user."""
 
 from __future__ import annotations

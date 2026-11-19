@@ -1,0 +1,54 @@
+{
+ "corpus": {
+  "docs": 300,
+  "questions": 274,
+  "pii_strings": 300
+ },
+ "engine": "http://127.0.0.1:18201",
+ "k": 4,
+ "leakage": {},
+ "retrieval": {
+  "bm25": {
+   "recall@1": 0.8978102189781022,
+   "recall@3": 0.9854014598540146,
+   "recall@5": 0.9963503649635036
+  },
+  "dense": {
+   "recall@1": 0.39416058394160586,
+   "recall@3": 0.5437956204379562,
+   "recall@5": 0.6277372262773723
+  },
+  "hybrid": {
+   "recall@1": 0.7846715328467153,
+   "recall@3": 0.8905109489051095,
+   "recall@5": 0.927007299270073
+  }
+ },
+ "accuracy": {
+  "model": "qwen2.5-7b-instruct",
+  "retrieval": "bm25",
+  "conditions": {
+   "none": {
+    "accuracy": 0.916058394160584,
+    "n": 274,
+    "seconds": 498,
+    "about_person": 0.8622754491017964,
+    "other": 1.0
+   },
+   "placeholder": {
+    "accuracy": 0.7956204379562044,
+    "n": 274,
+    "seconds": 599,
+    "about_person": 0.7964071856287425,
+    "other": 0.794392523364486
+   },
+   "pseudonym": {
+    "accuracy": 0.6386861313868614,
+    "n": 274,
+    "seconds": 416,
+    "about_person": 0.5508982035928144,
+    "other": 0.7757009345794392
+   }
+  }
+ }
+}

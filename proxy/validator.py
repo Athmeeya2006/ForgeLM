@@ -1,4 +1,4 @@
-"""Validate and align model output against the original text (CLAUDE.md 9.1).
+"""Validate and align model output against the original text (docs/SPEC.md 9.1).
 
 The SLM is asked to echo the input with PII spans replaced by BARE typed
 placeholders (`[NAME]`, `[PHONE]`, ...). We never trust that output blindly: we

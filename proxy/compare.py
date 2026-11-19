@@ -1,7 +1,7 @@
 """POST /compare: run one text through ForgeLM, regex-only, and (if installed)
 Microsoft Presidio, for the demo page's side-by-side table.
 
-Presidio is optional (eval-only dependency, CLAUDE.md 14). When it is not
+Presidio is optional (eval-only dependency, docs/SPEC.md 14). When it is not
 installed the response says so instead of inventing a result.
 """
 

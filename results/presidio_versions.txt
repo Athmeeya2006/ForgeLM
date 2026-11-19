@@ -1,0 +1,6 @@
+Name: presidio_analyzer
+Version: 2.2.366
+Name: spacy
+Version: 3.8.18
+Name: en_core_web_lg
+Version: 3.8.0

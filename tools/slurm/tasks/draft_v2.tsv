@@ -1,0 +1,4 @@
+# Draft model for the speculative-decoding benchmark (Phase 5).
+#   tools/slurm/submit.sh gpu tools/slurm/tasks/draft_v2.tsv
+# name    stage-list                                                                     command
+draft_v2  @data/pii_train.tokens.npy,@data/pii_train.mask.npy,@data/pii_val.tokens.npy,@data/pii_val.mask.npy  $PY train/train.py --config configs/draft_v2.yaml --data-prefix $LOCAL/data/pii --out-dir $OUT --resume auto && $PY train/export.py --ckpt $OUT/best.pt --out $OUT/draft_v2.bin

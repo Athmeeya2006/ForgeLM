@@ -1,4 +1,4 @@
-"""Latency + throughput of POST /redact (CLAUDE.md 11.3).
+"""Latency + throughput of POST /redact (docs/SPEC.md 11.3).
 
 p50/p95 for 100 / 500 / 2000-char inputs (200 requests each, single stream),
 plus 16-way concurrent aggregate throughput. Requires the firewall running:

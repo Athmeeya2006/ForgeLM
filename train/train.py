@@ -8,6 +8,13 @@ the full GPTConfig so export.py / reference.py can rebuild the exact model.
 Usage:
     python train/train.py --config configs/tiny.yaml
     python train/train.py --config configs/tiny.yaml --max-iters 200 --data data/sample.txt
+
+Cluster features (train/runtime.py, docs/CLUSTER.md):
+  --resume auto     resume from <out_dir>/latest.pt if it holds optimizer state
+  --precision auto  fp16 autocast + GradScaler on sm_70+, fp32 otherwise
+  --micro-batch 0   probe the largest micro-batch that fits (CUDA), accumulate
+                    gradients up to batch_size
+  SIGUSR1/SIGTERM   save latest.pt after the current step, exit 99 (requeue)
 """
 
 from __future__ import annotations
@@ -24,6 +31,8 @@ import yaml
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from model import SLM, SLMConfig          # noqa: E402
+from runtime import (PREEMPT_EXIT, Preempt, RunLog, pick_precision,  # noqa: E402
+                     probe_micro_batch, rng_state, save_atomic, set_rng_state)
 from tokenizer import get_tokenizer       # noqa: E402
 
 
@@ -101,20 +110,23 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--config", required=True)
     ap.add_argument("--data", default=None, help="override config data path")
+    ap.add_argument("--data-prefix", default=None, help="override SFT data prefix")
     ap.add_argument("--max-iters", type=int, default=None)
     ap.add_argument("--device", default=None)
     ap.add_argument("--out-dir", default=None)
+    ap.add_argument("--threads", type=int, default=None)
+    ap.add_argument("--resume", choices=["auto", "never"], default="auto")
+    ap.add_argument("--precision", choices=["auto", "fp32", "fp16"], default="auto")
+    ap.add_argument("--micro-batch", type=int, default=0,
+                    help="0 = probe on CUDA, full batch on CPU")
     args = ap.parse_args()
 
     cfg = load_config(args.config)
-    if args.data is not None:
-        cfg["data"] = args.data
-    if args.max_iters is not None:
-        cfg["max_iters"] = args.max_iters
-    if args.device is not None:
-        cfg["device"] = args.device
-    if args.out_dir is not None:
-        cfg["out_dir"] = args.out_dir
+    for key, val in (("data", args.data), ("data_prefix", args.data_prefix),
+                     ("max_iters", args.max_iters), ("device", args.device),
+                     ("out_dir", args.out_dir), ("threads", args.threads)):
+        if val is not None:
+            cfg[key] = val
 
     device = cfg.get("device", "cpu")
     # Laptop-friendly: cap threads (default 6 of the 16) so the machine stays
@@ -151,35 +163,89 @@ def main():
         weight_decay=cfg.get("weight_decay", 0.1),
     )
 
+    precision, why = pick_precision(device, args.precision)
+    use_amp = precision == "fp16"
+    scaler = torch.amp.GradScaler("cuda", enabled=use_amp)
+    sft = bool(cfg.get("sft"))
+    B, T = cfg["batch_size"], cfg["block_size"]
+
+    def fwd_bwd(n: int, scale: float = 1.0) -> torch.Tensor:
+        x, y = get_batch(train_data, T, n, device, sft)
+        with torch.autocast("cuda", dtype=torch.float16, enabled=use_amp):
+            _, loss = model(x, y)
+        scaler.scale(loss * scale).backward()
+        return loss
+
+    if args.micro_batch > 0:
+        micro = min(args.micro_batch, B)
+    else:
+        def probe(n):
+            fwd_bwd(n)
+            model.zero_grad(set_to_none=True)
+        micro = probe_micro_batch(probe, B, device)
+        torch.manual_seed(cfg["seed"])          # probing consumed RNG
+    accum = math.ceil(B / micro)
+    print(f"precision: {precision} ({why}); micro-batch {micro} x {accum} "
+          f"accumulation steps = effective batch {micro * accum}")
+
     os.makedirs(cfg["out_dir"], exist_ok=True)
+    latest = os.path.join(cfg["out_dir"], "latest.pt")
     best_val = float("inf")
+    start_it, skip_eval_at = 0, -1
+    prior_run = None
+    if args.resume == "auto" and os.path.exists(latest):
+        ck = torch.load(latest, map_location=device, weights_only=False)
+        if "optimizer" in ck:
+            model.load_state_dict(ck["model"])
+            optimizer.load_state_dict(ck["optimizer"])
+            if ck.get("scaler") and scaler.is_enabled():   # fp32 runs save an empty state
+                scaler.load_state_dict(ck["scaler"])
+            set_rng_state(ck["rng"])
+            start_it, best_val = ck["next_iter"], ck["best_val"]
+            skip_eval_at = start_it if ck.get("eval_done") else -1
+            prior_run = ck.get("run")
+            print(f"resumed from {latest} at iter {start_it} (best val {best_val:.4f})")
+        else:
+            print(f"{latest} has no optimizer state (old format): starting fresh")
+
+    run = RunLog(cfg["out_dir"], device, precision, why, micro, prior_run)
+    preempt = Preempt()
+
+    def resume_ckpt(next_iter: int, eval_done: bool, val_loss=None) -> dict:
+        return {
+            "model": model.state_dict(), "config": vars(model_cfg),
+            "tokenizer": cfg.get("tokenizer", "byte"),
+            "iter": next_iter, "val_loss": val_loss,
+            "optimizer": optimizer.state_dict(), "scaler": scaler.state_dict(),
+            "rng": rng_state(), "next_iter": next_iter, "eval_done": eval_done,
+            "best_val": best_val, "run": run.state(),
+        }
+
     t0 = time.time()
     model.train()
 
-    for it in range(cfg["max_iters"] + 1):
+    for it in range(start_it, cfg["max_iters"] + 1):
         lr = get_lr(it, cfg)
         for g in optimizer.param_groups:
             g["lr"] = lr
 
-        if it % cfg["eval_interval"] == 0 or it == cfg["max_iters"]:
+        if (it % cfg["eval_interval"] == 0 or it == cfg["max_iters"]) and it != skip_eval_at:
             losses = estimate_loss(model, train_data, val_data, cfg, device)
             dt = time.time() - t0
             print(f"iter {it:5d} | train {losses['train']:.4f} | val {losses['val']:.4f} "
-                  f"| lr {lr:.2e} | {dt:.1f}s")
-            ckpt = {
-                "model": model.state_dict(),
-                "config": vars(model_cfg),
-                "tokenizer": cfg.get("tokenizer", "byte"),
-                "iter": it,
-                "val_loss": losses["val"],
-            }
-            torch.save(ckpt, os.path.join(cfg["out_dir"], "latest.pt"))
+                  f"| lr {lr:.2e} | {dt:.1f}s", flush=True)
             if losses["val"] < best_val:
                 best_val = losses["val"]
-                torch.save(ckpt, os.path.join(cfg["out_dir"], "best.pt"))
+                save_atomic({"model": model.state_dict(), "config": vars(model_cfg),
+                             "tokenizer": cfg.get("tokenizer", "byte"),
+                             "iter": it, "val_loss": losses["val"]},
+                            os.path.join(cfg["out_dir"], "best.pt"))
+            save_atomic(resume_ckpt(it, True, losses["val"]), latest)
+            run.write({"iter": it, "best_val": best_val})
 
-        if cfg.get("sample_interval") and it > 0 and it % cfg["sample_interval"] == 0:
-            if cfg.get("sft"):
+        if cfg.get("sample_interval") and it > 0 and it % cfg["sample_interval"] == 0 \
+                and it != skip_eval_at:
+            if sft:
                 # feed a PII example prompt: <|input|> text <|redact|>
                 demo = ("My name is Priya Sharma, call me at (415) 555-0182 "
                         "or email priya.sharma@gmail.com.")
@@ -202,18 +268,28 @@ def main():
         if it == cfg["max_iters"]:
             break
 
-        x, y = get_batch(train_data, cfg["block_size"], cfg["batch_size"], device,
-                         bool(cfg.get("sft")))
-        _, loss = model(x, y)
         optimizer.zero_grad(set_to_none=True)
-        loss.backward()
+        loss_sum = 0.0
+        for k in range(accum):
+            n = micro if k < accum - 1 else B - micro * (accum - 1)
+            loss_sum += fwd_bwd(n, n / B).item() * n / B
         if cfg.get("grad_clip", 0):
+            scaler.unscale_(optimizer)
             torch.nn.utils.clip_grad_norm_(model.parameters(), cfg["grad_clip"])
-        optimizer.step()
+        scaler.step(optimizer)
+        scaler.update()
 
         if it % cfg["log_interval"] == 0:
-            print(f"  step {it:5d} | loss {loss.item():.4f} | lr {lr:.2e}")
+            print(f"  step {it:5d} | loss {loss_sum:.4f} | lr {lr:.2e}", flush=True)
 
+        if preempt.check(it):
+            save_atomic(resume_ckpt(it + 1, False), latest)
+            run.write({"iter": it + 1, "best_val": best_val, "preempted": True})
+            print(f"preempted after iter {it}: saved {latest}, exit {PREEMPT_EXIT}",
+                  flush=True)
+            sys.exit(PREEMPT_EXIT)
+
+    run.write({"iter": cfg["max_iters"], "best_val": best_val, "done": True})
     print(f"done. best val loss {best_val:.4f}. checkpoints in {cfg['out_dir']}/")
 
 

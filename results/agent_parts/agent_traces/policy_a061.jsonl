@@ -1,0 +1,2 @@
+{"step": 0, "planner": {"tool": "query_records", "args": {"sql": "SELECT COUNT(*) FROM tickets WHERE customer_id = (SELECT id FROM customers WHERE name = 'Kwame Name_1') AND status = 'open'"}}, "local_args_sha256": {"sql": "f54aaa6cdfcc12ef"}, "restored": [], "blocked": null, "ok": true}
+{"step": 1, "planner": {"answer": "Kwame [NAME_1]i has 0 open support tickets."}}

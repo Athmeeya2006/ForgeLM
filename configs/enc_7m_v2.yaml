@@ -1,0 +1,24 @@
+# v2: continued training from the v1 best checkpoint on the v2 data (data/tag_v2).
+# PII tagging encoder, ~7.2M parameters (same trunk size as the decoder).
+model:
+  vocab_size: 4096
+  n_layer: 6
+  n_head: 6
+  n_embd: 288
+  block_size: 512
+  ffn_hidden: 768
+  dropout: 0.0
+sources: [syn, nem]          # data/tag/<source>_train.npz
+val_sources: [syn, nem]      # data/tag/<source>_val.npz (checkpoint selection)
+weights: {syn: 0.4, nem: 0.6}
+tokens_per_step: 32768
+max_steps: 6000
+warmup_steps: 200
+lr: 3.0e-4
+min_lr: 3.0e-5
+weight_decay: 0.1
+grad_clip: 1.0
+eval_interval: 500
+log_interval: 200
+seed: 1337
+threads: 6

@@ -1,6 +1,6 @@
 """Core redaction pipeline, shared by the HTTP API, the CLI and the eval harness.
 
-This is the single implementation of the /redact logic (CLAUDE.md 11.1 requires
+This is the single implementation of the /redact logic (docs/SPEC.md 11.1 requires
 eval to import it, not re-implement it): call the SLM, validate its output
 against the original, and on any failure (invalid output, engine unreachable, or
 timeout) fall back to the regex detector. Then number the entities and build the
@@ -23,7 +23,10 @@ from collections import OrderedDict
 
 from . import (chunker, fallback, levels, mapping, phi, policy as policy_mod,
                quasi, secrets)
-from .engine_client import EngineClient, EngineError
+from . import tagger
+from .engine_client import EngineClient, EngineError, NoTagger
+from .settings import settings
+from .specials import map_entities, neutralize
 from .validator import validate
 
 _TIER1 = set(policy_mod.TIER1_TYPES)
@@ -121,21 +124,47 @@ def resolve_all(text: str, engine, pol=None):
     return merged, used, tiers, vfail, eerr
 
 
+def _tag_entities(text: str, engine: EngineClient) -> list:
+    """Tier 3 via the encoder: structured regex (Tier 2) first so it keeps
+    priority on overlap, then the encoder's thresholded spans."""
+    th = tagger.thresholds()
+    spans = tagger.filter_spans(text, engine.tag(text, th["min_prob"]))
+    return _merge([fallback.detect(text, include_names=False), spans])
+
+
 def resolve_entities(text: str, engine: EngineClient | None):
-    """Get PII entities for `text` via the SLM (validated) or the fallback.
+    """Get PII entities for `text` via the model or the regex fallback.
+
+    Tier 3 mode (settings.tier3_mode): "auto"/"tag" use the encoder (POST
+    /tag); "generate" (and "auto" when the engine has no encoder) uses the
+    generative SLM, whose output is validated before it is trusted.
 
     Returns (entities, engine_used, validation_failed, engine_error). Entities
     are ordered, non-overlapping, with offsets into `text`, NOT yet numbered.
     """
     validation_failed = False
     engine_error = False
+    mode = settings.tier3_mode
+
+    if engine is not None and mode in ("auto", "tag"):
+        try:
+            return _tag_entities(text, engine), "slm", False, False
+        except NoTagger:
+            if mode == "tag":
+                engine_error = True
+                engine = None
+        except EngineError:
+            engine_error = True
+            engine = None
 
     if engine is not None:
         try:
-            raw = engine.redact_raw(text)
-            res = validate(text, raw)
+            # special-token literals in user text must never become special ids
+            neu = neutralize(text)
+            raw = engine.redact_raw(neu.text)
+            res = validate(neu.text, raw)
             if res.ok:
-                return res.entities, "slm", False, False
+                return map_entities(text, neu, res.entities), "slm", False, False
             validation_failed = True
         except EngineError:
             engine_error = True

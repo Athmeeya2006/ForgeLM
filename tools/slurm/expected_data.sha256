@@ -1,0 +1,9 @@
+# Expected hashes of regenerated training data (tools/slurm/prep_data.sh checks them).
+# file hashes; for .npz the sha256 of the concatenated ids/labels/lens array bytes.
+6874bae9a4c1a4e7edcf0e53b86c17817e9cf881fc75ff2368da457b80c0585d data/TinyStoriesV2-GPT4-valid.txt
+a101e3319d5daef104e58f1815d1454537fed4851d5090e35c1e927f373b401a data/pii_train.jsonl
+59ec6de356d34bc6679f25fd83ae0d55c9aa4777b7a532576bd01e65d8efee76 data/pii_val.jsonl
+63ef535029a10d46b346257e7ec31a4c7542ad54a7d88142076598afef8057e9 data/tag/syn_train.npz
+49d77dddd79ed10c2cb79cc052a6c5f5041e2c6660573ba306d93a7e417727d1 data/tag/syn_val.npz
+d707ec12704e36eb8ce596898176df6bd50a8f12e6690664195827fa6280a069 data/tag/nem_train.npz
+5de3c5f01e0a0eeed12181bad215551ba391fbe625329176966cd9eeb508edd3 data/tag/nem_val.npz

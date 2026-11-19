@@ -20,12 +20,17 @@ jobs:
       - uses: actions/checkout@v4
 
       # Build the from-scratch C++ engine.
-      # Toolchain mandate (CLAUDE.md section 6): -O3 -march=native -fopenmp.
+      # Toolchain rule (docs/SPEC.md 4): -O3 -march=native -fopenmp.
       - name: Configure
         run: cmake -B build -DCMAKE_BUILD_TYPE=Release
 
       - name: Build
         run: cmake --build build -j
+
+      # Parity (C++ vs PyTorch golden, < 1e-4), tokenizer round trip and stop
+      # tokens, against the tracked tiny fixtures in engine/tests/fixtures/.
+      - name: Engine tests
+        run: ctest --test-dir build --output-on-failure
 
   python-syntax:
     runs-on: ubuntu-latest
@@ -53,7 +58,7 @@ jobs:
       - name: "pytest (fuzz at 1000 cases in CI; run_all.sh runs the full 10k)"
         env:
           FUZZ_N: "1000"
-        run: python -m pytest proxy/tests -q
+        run: python -m pytest proxy/tests agent/tests -q
 
   docker:
     runs-on: ubuntu-latest

@@ -1,4 +1,4 @@
-"""Numbered placeholders, redacted text, and restore (CLAUDE.md 9.2).
+"""Numbered placeholders, redacted text, and restore (docs/SPEC.md 9.2).
 
 Given the ordered entities recovered from the original text, assign numbered
 placeholders per request (first distinct (type, value) gets index 1 for that

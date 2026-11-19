@@ -1,0 +1,87 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ForgeLM Agent</title>
+<style>
+  :root { --bg: #000; --fg: #fff; --muted: #9a9a9a; --line: #2a2a2a; --warn: #ff6b6b; --ok: #7ee787; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg);
+         font: 15px/1.5 ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif; }
+  main { max-width: 1100px; margin: 0 auto; padding: 24px 16px 64px; }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  p.sub { color: var(--muted); margin: 0 0 20px; }
+  textarea { width: 100%; min-height: 80px; background: #0c0c0c; color: var(--fg);
+             border: 1px solid var(--line); border-radius: 8px; padding: 10px; font: inherit; }
+  .row { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; margin: 10px 0 20px; }
+  select, button { background: #111; color: var(--fg); border: 1px solid var(--line);
+                   border-radius: 8px; padding: 8px 12px; font: inherit; }
+  button { cursor: pointer; border-color: var(--fg); }
+  button:disabled { opacity: .5; cursor: wait; }
+  label { color: var(--muted); }
+  .step { border: 1px solid var(--line); border-radius: 10px; margin: 12px 0; overflow: hidden; }
+  .step h3 { margin: 0; padding: 8px 12px; font-size: 13px; color: var(--muted);
+             border-bottom: 1px solid var(--line); }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; }
+  .col { padding: 10px 12px; min-width: 0; }
+  .col + .col { border-left: 1px solid var(--line); }
+  .col b { display: block; font-size: 12px; color: var(--muted); margin-bottom: 4px; }
+  pre { margin: 0; white-space: pre-wrap; word-break: break-word;
+        font: 13px/1.45 ui-monospace, SFMono-Regular, Menlo, monospace; }
+  .blocked { color: var(--warn); padding: 8px 12px; border-top: 1px solid var(--line); }
+  .answer { border: 1px solid var(--fg); border-radius: 10px; padding: 12px; margin-top: 16px; }
+  .meta { color: var(--muted); font-size: 13px; margin-top: 8px; }
+  @media (max-width: 700px) { .cols { grid-template-columns: 1fr; }
+                              .col + .col { border-left: 0; border-top: 1px solid var(--line); } }
+</style>
+</head>
+<body>
+<main>
+  <h1>Private agent</h1>
+  <p class="sub">Left: what the cloud planner saw (stand-ins only). Right: what ran on this machine (real values).</p>
+  <textarea id="task" placeholder="e.g. Order #4417 was delayed. Find the customer and draft them an apology with the new delivery date."></textarea>
+  <div class="row">
+    <select id="mode"><option value="placeholder">placeholders</option><option value="pseudonym">pseudonyms</option></select>
+    <label><input type="checkbox" id="allow"> allow side effects (send_email)</label>
+    <button id="go">Run</button>
+  </div>
+  <div id="out"></div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>]/g, (c) => ({"&": "&amp;", "<": "&lt;", ">": "&gt;"}[c]));
+const call = (t) => `${t.tool}(${esc(JSON.stringify(t.args, null, 1))})`;
+$("go").onclick = async () => {
+  const task = $("task").value.trim();
+  if (!task) return;
+  $("go").disabled = true;
+  $("out").innerHTML = '<p class="meta">running...</p>';
+  try {
+    const r = await fetch("/v1/agent/run", {method: "POST", headers: {"content-type": "application/json"},
+      body: JSON.stringify({task, mode: $("mode").value, allow_side_effects: $("allow").checked})});
+    const d = await r.json();
+    if (!r.ok) throw new Error(d.error ? d.error.message : r.status);
+    let h = "";
+    d.steps.forEach((s, i) => {
+      h += `<div class="step"><h3>step ${i + 1}</h3>`;
+      if (s.planner.answer !== undefined) {
+        h += `<div class="cols"><div class="col"><b>planner answer</b><pre>${esc(s.planner.answer)}</pre></div>
+              <div class="col"><b>restored for you</b><pre>${esc(d.answer || "")}</pre></div></div>`;
+      } else {
+        h += `<div class="cols"><div class="col"><b>planner (cloud)</b><pre>${call(s.planner)}</pre></div>
+              <div class="col"><b>local (you)</b><pre>${call(s.local)}</pre></div></div>`;
+        if (s.blocked) h += `<div class="blocked">blocked: ${esc(s.blocked.join("; "))}</div>`;
+      }
+      h += "</div>";
+    });
+    h += `<div class="answer">${esc(d.answer || "(no answer: " + d.stop + ")")}</div>
+          <p class="meta">${d.steps.length} steps, ${d.refusals.length} refusals, ${d.seconds}s</p>`;
+    $("out").innerHTML = h;
+  } catch (e) {
+    $("out").innerHTML = `<p class="blocked">${esc(e.message)}</p>`;
+  } finally { $("go").disabled = false; }
+};
+</script>
+</body>
+</html>
