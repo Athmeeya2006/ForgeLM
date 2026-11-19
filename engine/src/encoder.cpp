@@ -141,29 +141,33 @@ vector<float> Encoder::forward(const vector<int>& tokens) const {
                     }
                 }
         }
-        // full (bidirectional) attention; each (head, query) row is
-        // independent, so threading cannot change the float order of a row
+        // full (bidirectional) attention as two matmuls per head through the
+        // tiled linear(): S = (scale Q_h) K_h^T, softmax rows, O_h = S V_h
+        // (V_h stored transposed so it is linear()'s [out, in] weight).
+        // Heads are independent, so they run in parallel; the linear() calls
+        // inside run single-threaded (nested OpenMP regions are inactive).
         const long work = (long)nh * n * n * hd;
         #pragma omp parallel if(work >= kAttnMinWork)
         {
-            vector<float> scores(n);
-            #pragma omp for collapse(2) schedule(static)
-            for (int h = 0; h < nh; ++h)
-                for (int tq = 0; tq < n; ++tq) {
-                    const float* q = qkv.data() + (size_t)tq * 3 * C + (size_t)h * hd;
-                    for (int tk = 0; tk < n; ++tk) {
-                        const float* k = qkv.data() + (size_t)tk * 3 * C + C + (size_t)h * hd;
-                        scores[tk] = dot(q, k, hd) * scale;
-                    }
-                    softmax(scores.data(), n);
-                    float* out = att.data() + (size_t)tq * C + (size_t)h * hd;
-                    for (int d = 0; d < hd; ++d) out[d] = 0.0f;
-                    for (int tk = 0; tk < n; ++tk) {
-                        const float* v = qkv.data() + (size_t)tk * 3 * C + 2 * C + (size_t)h * hd;
-                        const float pr = scores[tk];
-                        for (int d = 0; d < hd; ++d) out[d] += pr * v[d];
+            vector<float> qh((size_t)n * hd), kh((size_t)n * hd), vt((size_t)hd * n),
+                s((size_t)n * n), oh((size_t)n * hd);
+            #pragma omp for schedule(static)
+            for (int h = 0; h < nh; ++h) {
+                for (int t = 0; t < n; ++t) {
+                    const float* row = qkv.data() + (size_t)t * 3 * C + (size_t)h * hd;
+                    for (int d = 0; d < hd; ++d) {
+                        qh[(size_t)t * hd + d] = row[d] * scale;
+                        kh[(size_t)t * hd + d] = row[C + d];
+                        vt[(size_t)d * n + t] = row[2 * C + d];
                     }
                 }
+                linear(s.data(), qh.data(), kh.data(), nullptr, n, hd, n);
+                for (int tq = 0; tq < n; ++tq) softmax(s.data() + (size_t)tq * n, n);
+                linear(oh.data(), s.data(), vt.data(), nullptr, n, n, hd);
+                for (int t = 0; t < n; ++t)
+                    memcpy(att.data() + (size_t)t * C + (size_t)h * hd,
+                           oh.data() + (size_t)t * hd, sizeof(float) * hd);
+            }
         }
         linear(proj.data(), att.data(), w.c_proj_w, nullptr, n, C, C);
         for (size_t i = 0; i < (size_t)n * C; ++i) x[i] += proj[i];

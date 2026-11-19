@@ -5,51 +5,51 @@
    "kind": "decoder",
    "mode": "naive",
    "threads": 1,
-   "prefill_tok_s": 1007.57,
-   "decode_tok_s": 17.12
+   "prefill_tok_s": 105.11,
+   "decode_tok_s": 37.44
   },
   {
    "kind": "decoder",
    "mode": "cached",
    "threads": 1,
-   "prefill_tok_s": 316.43,
-   "decode_tok_s": 299.91
+   "prefill_tok_s": 373.58,
+   "decode_tok_s": 356.22
   },
   {
    "kind": "decoder",
    "mode": "int4",
    "threads": 1,
-   "prefill_tok_s": 115.48,
-   "decode_tok_s": 112.66
+   "prefill_tok_s": 112.92,
+   "decode_tok_s": 110.96
   },
   {
    "kind": "decoder",
    "mode": "naive",
    "threads": 2,
-   "prefill_tok_s": 1263.45,
-   "decode_tok_s": 21.79
+   "prefill_tok_s": 3002.95,
+   "decode_tok_s": 66.87
   },
   {
    "kind": "decoder",
    "mode": "cached",
    "threads": 2,
-   "prefill_tok_s": 352.47,
-   "decode_tok_s": 325.57
+   "prefill_tok_s": 678.52,
+   "decode_tok_s": 606.99
   },
   {
    "kind": "decoder",
    "mode": "int4",
    "threads": 2,
-   "prefill_tok_s": 101.69,
-   "decode_tok_s": 99.33
+   "prefill_tok_s": 112.3,
+   "decode_tok_s": 106.08
   },
   {
    "kind": "batching",
    "threads": 1,
    "reqs": 16,
    "n": 128,
-   "sequential_tok_s": 290.7,
-   "batched_tok_s": 699.5
+   "sequential_tok_s": 346.2,
+   "batched_tok_s": 1131.9
   },
   {
    "kind": "speculative",
@@ -58,197 +58,197 @@
    "output_match": "YES",
    "accept_rate_pct": 95.0,
    "tokens_per_target_forward": 4.8,
-   "greedy_tok_s": 285.7,
-   "spec_tok_s": 461.5
+   "greedy_tok_s": 316.7,
+   "spec_tok_s": 495.1
   },
   {
    "kind": "encoder",
-   "name": "enc_7m_v2",
+   "name": "enc_7m",
    "engine": {
     "chars": 100,
     "tokens": 29,
     "iters": 100,
     "threads": "1",
-    "mean_ms": 22.685,
-    "p50_ms": 22.607,
-    "p95_ms": 23.212,
-    "tok_per_s": 1278.4,
+    "mean_ms": 11.536,
+    "p50_ms": 11.512,
+    "p95_ms": 11.855,
+    "tok_per_s": 2513.9,
     "layers": 6,
     "embd": 288
    }
   },
   {
    "kind": "encoder",
-   "name": "enc_7m_v2",
+   "name": "enc_7m",
    "engine": {
     "chars": 500,
     "tokens": 147,
     "iters": 100,
     "threads": "1",
-    "mean_ms": 135.654,
-    "p50_ms": 135.873,
-    "p95_ms": 137.953,
-    "tok_per_s": 1083.6,
+    "mean_ms": 63.061,
+    "p50_ms": 63.395,
+    "p95_ms": 64.368,
+    "tok_per_s": 2331.1,
     "layers": 6,
     "embd": 288
    }
   },
   {
    "kind": "encoder",
-   "name": "enc_7m_v2",
+   "name": "enc_7m",
    "engine": {
     "chars": 2000,
     "tokens": 586,
     "iters": 100,
     "threads": "1",
-    "mean_ms": 1319.88,
-    "p50_ms": 1323.764,
-    "p95_ms": 1339.119,
-    "tok_per_s": 444.0,
+    "mean_ms": 834.082,
+    "p50_ms": 833.296,
+    "p95_ms": 846.888,
+    "tok_per_s": 702.6,
     "layers": 6,
     "embd": 288
    }
   },
   {
    "kind": "encoder",
-   "name": "enc_7m_v2",
+   "name": "enc_7m",
    "engine": {
     "chars": 100,
     "tokens": 29,
     "iters": 100,
     "threads": "2",
-    "mean_ms": 19.25,
-    "p50_ms": 19.26,
-    "p95_ms": 19.774,
-    "tok_per_s": 1506.5,
+    "mean_ms": 6.951,
+    "p50_ms": 6.946,
+    "p95_ms": 7.168,
+    "tok_per_s": 4171.8,
     "layers": 6,
     "embd": 288
    }
   },
   {
    "kind": "encoder",
-   "name": "enc_7m_v2",
+   "name": "enc_7m",
    "engine": {
     "chars": 500,
     "tokens": 147,
     "iters": 100,
     "threads": "2",
-    "mean_ms": 109.748,
-    "p50_ms": 110.666,
-    "p95_ms": 111.74,
-    "tok_per_s": 1339.4,
+    "mean_ms": 35.913,
+    "p50_ms": 36.05,
+    "p95_ms": 36.738,
+    "tok_per_s": 4093.3,
     "layers": 6,
     "embd": 288
    }
   },
   {
    "kind": "encoder",
-   "name": "enc_7m_v2",
+   "name": "enc_7m",
    "engine": {
     "chars": 2000,
     "tokens": 586,
     "iters": 100,
     "threads": "2",
-    "mean_ms": 1121.081,
-    "p50_ms": 1127.487,
-    "p95_ms": 1135.109,
-    "tok_per_s": 522.7,
+    "mean_ms": 462.622,
+    "p50_ms": 459.842,
+    "p95_ms": 470.965,
+    "tok_per_s": 1266.7,
     "layers": 6,
     "embd": 288
    }
   },
   {
    "kind": "encoder",
-   "name": "enc_25m_v2",
+   "name": "enc_25m",
    "engine": {
     "chars": 100,
     "tokens": 29,
     "iters": 100,
     "threads": "1",
-    "mean_ms": 76.875,
-    "p50_ms": 76.968,
-    "p95_ms": 78.426,
-    "tok_per_s": 377.2,
+    "mean_ms": 39.063,
+    "p50_ms": 39.177,
+    "p95_ms": 39.929,
+    "tok_per_s": 742.4,
     "layers": 8,
     "embd": 480
    }
   },
   {
    "kind": "encoder",
-   "name": "enc_25m_v2",
+   "name": "enc_25m",
    "engine": {
     "chars": 500,
     "tokens": 147,
     "iters": 100,
     "threads": "1",
-    "mean_ms": 398.835,
-    "p50_ms": 399.926,
-    "p95_ms": 405.993,
-    "tok_per_s": 368.6,
+    "mean_ms": 192.671,
+    "p50_ms": 192.526,
+    "p95_ms": 196.551,
+    "tok_per_s": 763.0,
     "layers": 8,
     "embd": 480
    }
   },
   {
    "kind": "encoder",
-   "name": "enc_25m_v2",
+   "name": "enc_25m",
    "engine": {
     "chars": 2000,
     "tokens": 586,
     "iters": 100,
     "threads": "1",
-    "mean_ms": 3789.019,
-    "p50_ms": 3797.67,
-    "p95_ms": 3845.642,
-    "tok_per_s": 154.7,
+    "mean_ms": 2315.719,
+    "p50_ms": 2313.736,
+    "p95_ms": 2347.296,
+    "tok_per_s": 253.1,
     "layers": 8,
     "embd": 480
    }
   },
   {
    "kind": "encoder",
-   "name": "enc_25m_v2",
+   "name": "enc_25m",
    "engine": {
     "chars": 100,
     "tokens": 29,
     "iters": 100,
     "threads": "2",
-    "mean_ms": 63.133,
-    "p50_ms": 61.321,
-    "p95_ms": 67.668,
-    "tok_per_s": 459.3,
+    "mean_ms": 21.753,
+    "p50_ms": 21.448,
+    "p95_ms": 22.933,
+    "tok_per_s": 1333.2,
     "layers": 8,
     "embd": 480
    }
   },
   {
    "kind": "encoder",
-   "name": "enc_25m_v2",
+   "name": "enc_25m",
    "engine": {
     "chars": 500,
     "tokens": 147,
     "iters": 100,
     "threads": "2",
-    "mean_ms": 316.561,
-    "p50_ms": 318.019,
-    "p95_ms": 321.229,
-    "tok_per_s": 464.4,
+    "mean_ms": 114.065,
+    "p50_ms": 113.401,
+    "p95_ms": 119.882,
+    "tok_per_s": 1288.7,
     "layers": 8,
     "embd": 480
    }
   },
   {
    "kind": "encoder",
-   "name": "enc_25m_v2",
+   "name": "enc_25m",
    "engine": {
     "chars": 2000,
     "tokens": 586,
     "iters": 100,
     "threads": "2",
-    "mean_ms": 3134.668,
-    "p50_ms": 3156.298,
-    "p95_ms": 3178.45,
-    "tok_per_s": 186.9,
+    "mean_ms": 1286.059,
+    "p50_ms": 1289.407,
+    "p95_ms": 1314.99,
+    "tok_per_s": 455.7,
     "layers": 8,
     "embd": 480
    }
@@ -261,10 +261,10 @@
     "tokens": 29,
     "iters": 100,
     "threads": "1",
-    "mean_ms": 230.903,
-    "p50_ms": 231.623,
-    "p95_ms": 234.403,
-    "tok_per_s": 125.6,
+    "mean_ms": 107.634,
+    "p50_ms": 107.927,
+    "p95_ms": 109.935,
+    "tok_per_s": 269.4,
     "layers": 12,
     "embd": 640
    }
@@ -277,10 +277,10 @@
     "tokens": 147,
     "iters": 100,
     "threads": "1",
-    "mean_ms": 1069.016,
-    "p50_ms": 1076.865,
-    "p95_ms": 1088.478,
-    "tok_per_s": 137.5,
+    "mean_ms": 471.974,
+    "p50_ms": 470.176,
+    "p95_ms": 480.465,
+    "tok_per_s": 311.5,
     "layers": 12,
     "embd": 640
    }
@@ -293,10 +293,10 @@
     "tokens": 586,
     "iters": 100,
     "threads": "1",
-    "mean_ms": 9297.386,
-    "p50_ms": 9293.747,
-    "p95_ms": 9414.099,
-    "tok_per_s": 63.0,
+    "mean_ms": 4761.52,
+    "p50_ms": 5011.319,
+    "p95_ms": 5138.574,
+    "tok_per_s": 123.1,
     "layers": 12,
     "embd": 640
    }
@@ -309,10 +309,10 @@
     "tokens": 29,
     "iters": 100,
     "threads": "2",
-    "mean_ms": 182.227,
-    "p50_ms": 182.821,
-    "p95_ms": 185.687,
-    "tok_per_s": 159.1,
+    "mean_ms": 51.371,
+    "p50_ms": 51.352,
+    "p95_ms": 51.695,
+    "tok_per_s": 564.5,
     "layers": 12,
     "embd": 640
    }
@@ -325,10 +325,10 @@
     "tokens": 147,
     "iters": 100,
     "threads": "2",
-    "mean_ms": 829.007,
-    "p50_ms": 834.043,
-    "p95_ms": 840.774,
-    "tok_per_s": 177.3,
+    "mean_ms": 240.228,
+    "p50_ms": 243.114,
+    "p95_ms": 245.517,
+    "tok_per_s": 611.9,
     "layers": 12,
     "embd": 640
    }
@@ -341,10 +341,10 @@
     "tokens": 586,
     "iters": 100,
     "threads": "2",
-    "mean_ms": 7393.122,
-    "p50_ms": 7401.016,
-    "p95_ms": 7479.957,
-    "tok_per_s": 79.3,
+    "mean_ms": 2486.326,
+    "p50_ms": 2485.159,
+    "p95_ms": 2528.105,
+    "tok_per_s": 235.7,
     "layers": 12,
     "embd": 640
    }
@@ -358,8 +358,8 @@
     "decoder": {
      "params": 7155360,
      "prompt_tokens": 18,
-     "prefill_tok_s": 1236.4232319025148,
-     "decode_tok_s": 34.25755487337298,
+     "prefill_tok_s": 1661.2762628696705,
+     "decode_tok_s": 44.49225830542532,
      "decoded": 128,
      "note": "no KV cache (reference recomputes)"
     }
@@ -367,7 +367,7 @@
   },
   {
    "kind": "pytorch_encoder",
-   "name": "enc_7m_v2",
+   "name": "enc_7m",
    "threads": 1,
    "result": {
     "threads": 1,
@@ -378,23 +378,23 @@
       {
        "chars": 100,
        "tokens": 29,
-       "mean_ms": 13.137809224426746,
-       "p50_ms": 12.923151021823287,
-       "p95_ms": 14.465722953900695
+       "mean_ms": 9.38750009983778,
+       "p50_ms": 9.332600049674511,
+       "p95_ms": 9.432201273739338
       },
       {
        "chars": 500,
        "tokens": 147,
-       "mean_ms": 40.64691813662648,
-       "p50_ms": 40.41836899705231,
-       "p95_ms": 43.27177000232041
+       "mean_ms": 30.589977744966745,
+       "p50_ms": 30.47695755958557,
+       "p95_ms": 30.755601823329926
       },
       {
        "chars": 2000,
        "tokens": 512,
-       "mean_ms": 220.41571471374482,
-       "p50_ms": 220.75479594059289,
-       "p95_ms": 223.50504202768207
+       "mean_ms": 169.83556121587753,
+       "p50_ms": 169.0383655950427,
+       "p95_ms": 172.40703757852316
       }
      ]
     }
@@ -402,7 +402,7 @@
   },
   {
    "kind": "pytorch_encoder",
-   "name": "enc_25m_v2",
+   "name": "enc_25m",
    "threads": 1,
    "result": {
     "threads": 1,
@@ -413,23 +413,23 @@
       {
        "chars": 100,
        "tokens": 29,
-       "mean_ms": 36.220123982056975,
-       "p50_ms": 36.08988714404404,
-       "p95_ms": 39.593959925696254
+       "mean_ms": 29.131776858121157,
+       "p50_ms": 28.955716639757156,
+       "p95_ms": 29.260773211717606
       },
       {
        "chars": 500,
        "tokens": 147,
-       "mean_ms": 121.59876975230873,
-       "p50_ms": 120.98049209453166,
-       "p95_ms": 125.39782794192433
+       "mean_ms": 101.54485514387488,
+       "p50_ms": 100.99823586642742,
+       "p95_ms": 104.37029413878918
       },
       {
        "chars": 2000,
        "tokens": 512,
-       "mean_ms": 482.26110592950135,
-       "p50_ms": 485.884056892246,
-       "p95_ms": 523.0879480950534
+       "mean_ms": 419.3480133637786,
+       "p50_ms": 419.8990575969219,
+       "p95_ms": 422.3679546266794
       }
      ]
     }
@@ -448,23 +448,23 @@
       {
        "chars": 100,
        "tokens": 29,
-       "mean_ms": 87.13239565026015,
-       "p50_ms": 86.6797249764204,
-       "p95_ms": 91.38135588727891
+       "mean_ms": 71.70878505334258,
+       "p50_ms": 71.21212128549814,
+       "p95_ms": 75.52856579422951
       },
       {
        "chars": 500,
        "tokens": 147,
-       "mean_ms": 309.5543604204431,
-       "p50_ms": 308.3973440807313,
-       "p95_ms": 322.6022159215063
+       "mean_ms": 256.25302989035845,
+       "p50_ms": 255.22009935230017,
+       "p95_ms": 259.89188998937607
       },
       {
        "chars": 2000,
        "tokens": 512,
-       "mean_ms": 1208.2007249910384,
-       "p50_ms": 1217.3341088928282,
-       "p95_ms": 1235.2715490851551
+       "mean_ms": 943.7494567222893,
+       "p50_ms": 943.0877044796944,
+       "p95_ms": 987.9203541204333
       }
      ]
     }
@@ -479,8 +479,8 @@
     "decoder": {
      "params": 7155360,
      "prompt_tokens": 18,
-     "prefill_tok_s": 1083.220590914993,
-     "decode_tok_s": 31.38555420126306,
+     "prefill_tok_s": 1616.6898732334846,
+     "decode_tok_s": 64.49650904965415,
      "decoded": 128,
      "note": "no KV cache (reference recomputes)"
     }
@@ -488,7 +488,7 @@
   },
   {
    "kind": "pytorch_encoder",
-   "name": "enc_7m_v2",
+   "name": "enc_7m",
    "threads": 2,
    "result": {
     "threads": 2,
@@ -499,23 +499,23 @@
       {
        "chars": 100,
        "tokens": 29,
-       "mean_ms": 15.225509591400623,
-       "p50_ms": 15.188975958153605,
-       "p95_ms": 15.584250912070274
+       "mean_ms": 7.932226657867432,
+       "p50_ms": 8.106810972094536,
+       "p95_ms": 8.2157701253891
       },
       {
        "chars": 500,
        "tokens": 147,
-       "mean_ms": 42.18314554542303,
-       "p50_ms": 41.943846037611365,
-       "p95_ms": 45.008986024186015
+       "mean_ms": 19.793884828686714,
+       "p50_ms": 19.665327854454517,
+       "p95_ms": 19.900115206837654
       },
       {
        "chars": 2000,
        "tokens": 512,
-       "mean_ms": 180.5226250225678,
-       "p50_ms": 180.95315713435411,
-       "p95_ms": 209.92163103073835
+       "mean_ms": 90.84654802456498,
+       "p50_ms": 90.61990398913622,
+       "p95_ms": 91.931969858706
       }
      ]
     }
@@ -523,7 +523,7 @@
   },
   {
    "kind": "pytorch_encoder",
-   "name": "enc_25m_v2",
+   "name": "enc_25m",
    "threads": 2,
    "result": {
     "threads": 2,
@@ -534,23 +534,23 @@
       {
        "chars": 100,
        "tokens": 29,
-       "mean_ms": 38.723731180652976,
-       "p50_ms": 38.00967801362276,
-       "p95_ms": 40.73800798505545
+       "mean_ms": 20.129460468888283,
+       "p50_ms": 19.142664968967438,
+       "p95_ms": 22.232702001929283
       },
       {
        "chars": 500,
        "tokens": 147,
-       "mean_ms": 121.71837179921567,
-       "p50_ms": 121.85064610093832,
-       "p95_ms": 128.18532693199813
+       "mean_ms": 57.266421131789684,
+       "p50_ms": 56.65833130478859,
+       "p95_ms": 62.68048193305731
       },
       {
        "chars": 2000,
        "tokens": 512,
-       "mean_ms": 524.0446111094207,
-       "p50_ms": 525.8195351343602,
-       "p95_ms": 535.8388700988144
+       "mean_ms": 252.97534953802824,
+       "p50_ms": 254.41533885896206,
+       "p95_ms": 270.43536119163036
       }
      ]
     }
@@ -569,23 +569,23 @@
       {
        "chars": 100,
        "tokens": 29,
-       "mean_ms": 93.089445005171,
-       "p50_ms": 91.1268109921366,
-       "p95_ms": 98.41342107392848
+       "mean_ms": 43.561788499355316,
+       "p50_ms": 41.8538898229599,
+       "p95_ms": 50.1618180423975
       },
       {
        "chars": 500,
        "tokens": 147,
-       "mean_ms": 308.5017571365461,
-       "p50_ms": 305.8577789925039,
-       "p95_ms": 342.778098070994
+       "mean_ms": 141.23748257756233,
+       "p50_ms": 139.87208809703588,
+       "p95_ms": 149.73924588412046
       },
       {
        "chars": 2000,
        "tokens": 512,
-       "mean_ms": 1204.7590205585584,
-       "p50_ms": 1207.3571640066803,
-       "p95_ms": 1230.4025848861784
+       "mean_ms": 487.8013244457543,
+       "p50_ms": 488.5962037369609,
+       "p95_ms": 526.9795227795839
       }
      ]
     }
@@ -593,23 +593,23 @@
   },
   {
    "kind": "tag_load",
-   "name": "enc_7m_v2",
+   "name": "enc_7m",
    "server_threads": 2,
    "result": {
     "chars": 500,
     "single": {
      "n": 200,
-     "req_s": 9.293062861480783,
-     "p50_ms": 109.32478494942188,
-     "p95_ms": 111.81840696372092,
-     "mean_ms": 107.60559518239461
+     "req_s": 30.648944986810694,
+     "p50_ms": 32.10484329611063,
+     "p95_ms": 34.78444740176201,
+     "mean_ms": 32.62674461584538
     },
     "concurrent": {
      "clients": 16,
      "n": 400,
-     "req_s": 9.744269469030048,
-     "p50_ms": 1638.831079006195,
-     "p95_ms": 1722.2104640677571
+     "req_s": 37.45725459259415,
+     "p50_ms": 424.60210528224707,
+     "p95_ms": 476.4229981228709
     }
    }
   }

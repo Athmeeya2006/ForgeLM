@@ -486,3 +486,24 @@
   en_core_web_lg 3.8.0 (results/presidio_versions.txt).
 - No paid API was called (no key was provided): the frontier-model subsets of
   the RAG and agent evaluations were not run; spend USD 0.
+- Encoder speed: the multi-row linear() (prefill, encoder, batched verify) now
+  uses a register-tiled AVX2 kernel, 3 input rows x 4 outputs in 12 ymm
+  accumulators. Options were this, a cache-blocked GEMM with packing, or
+  linking a BLAS; BLAS breaks the from-scratch rule and packing adds code for
+  little gain at C=288. Summation order changes, so multi-row outputs are no
+  longer bit-identical to the single-row path; every parity test stays < 1e-4.
+  Same-node A/B (E5-2640 v4, 500 chars): 102 ms -> 55 ms at 1 thread.
+- Sync safety: tools/slurm/sync_to_ada.sh excludes weights/ entirely after a
+  --delete run removed the cluster's encoder.bin while the laptop copy was
+  missing (recovered byte-identical from the open NFS handle, sha256 checked).
+  Weights move only through the release or sync_from_ada.sh.
+- Shipped detector after the v2 end-to-end rerun: still enc_7m (v1). v2 wins
+  the in-house RAG and agent benchmarks (RAG leakage 0 vs 3, accuracy up,
+  agent leaks 16 vs 18) but has lower masked recall on both independent test
+  sets, and its added training contexts resemble those benchmarks' questions.
+  Recall on independent data decides; v2 is published as an optional release
+  file (weights.sha256) with its own thresholds.
+- forge-firewall, the Docker image and the one-file binary started the engine
+  without --encoder, so Tier 3 silently used the previous generative decoder.
+  They now pass the encoder (and its tuned thresholds) whenever the file
+  exists; proxy/tests/test_cli_engine.py covers the command line.

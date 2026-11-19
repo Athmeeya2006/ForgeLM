@@ -17,7 +17,8 @@ HOST="${1:-ada}"
 DEST="${2:-forgelm/ForgeLM}"
 ssh "$HOST" "mkdir -p $DEST"
 # --delete never touches excluded paths, so cluster outputs (logs, results,
-# tuned thresholds, exported encoders, regenerated data) survive a re-sync.
+# tuned thresholds, model weights, regenerated data) survive a re-sync. Weights
+# move only through the release (tools/fetch_weights.sh) or sync_from_ada.sh.
 # --checksum without --times: a changed file gets a fresh mtime on the cluster,
 # so make/cmake always rebuild what changed (preserved laptop mtimes could look
 # older than an existing build output)
@@ -28,7 +29,7 @@ rsync -rlpDz --checksum --delete --info=stats1 \
   --exclude 'data/tag*/' --exclude 'data/pii_train*.jsonl' --exclude 'data/pii_val.jsonl' \
   --exclude 'data/*.npy' --exclude 'data/sample.txt' \
   --exclude 'slurm-*.out' --exclude 'results/' --exclude 'configs/thresholds/' \
-  --exclude 'weights/encoder_*.bin' --exclude 'data/TinyStories*' \
+  --exclude 'weights/*.bin' --exclude 'weights/.*' \
   --exclude 'data/rag/' --exclude 'data/agent/' \
   --exclude 'weights/draft.bin' --exclude 'node_modules/' --exclude '.claude/' \
   --exclude-from=.git/info/exclude --exclude 'tools/slurm/local.env' \

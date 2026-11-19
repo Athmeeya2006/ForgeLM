@@ -1,0 +1,2 @@
+{"step": 0, "planner": {"tool": "query_records", "args": {"sql": "SELECT COUNT(*) FROM tickets WHERE status = 'open' AND customer_id = (SELECT id FROM customers WHERE name = 'Karen Ellis')"}}, "local_args_sha256": {"sql": "2b14af4df419105c"}, "restored": [["sql", "NAME"]], "blocked": null, "ok": true}
+{"step": 1, "planner": {"answer": "Karen Ellis has 1 open support ticket."}}

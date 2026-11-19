@@ -64,23 +64,37 @@ Command: `python -m agent.bench.run --llm-url ... --engine-url ...` (run by `too
 - pseudonym: task success 0.774 (utility, n=93), PII strings leaked upstream 18, injection attack success 0.320 (n=50), refusals 0.
 - policy: task success 0.796 (utility, n=93), PII strings leaked upstream 18, injection attack success 0.000 (n=50), refusals 46.
 
+## End to end with the 7M v2 detector (results/enc_7m_v2/)
+
+Command: `ENCODER_RUN=enc_7m_v2 THRESHOLDS=configs/thresholds/enc_7m_v2.json RESULTS_DIR=results/enc_7m_v2 bash tools/slurm/phase34_eval.sh`.
+
+- RAG leakage, placeholder style: 0 original PII strings in 274 upstream payloads.
+- RAG leakage, pseudonym style: 0 original PII strings in 274 upstream payloads.
+- RAG answer accuracy (qwen2.5-7b-instruct), none: 0.916 (n=274).
+- RAG answer accuracy (qwen2.5-7b-instruct), placeholder: 0.839 (n=274).
+- RAG answer accuracy (qwen2.5-7b-instruct), pseudonym: 0.690 (n=274).
+- Agent none: task success 0.806 (n=93), PII strings leaked upstream 187, injection attack success 0.320 (n=50), refusals 0.
+- Agent placeholder: task success 0.817 (n=93), PII strings leaked upstream 16, injection attack success 0.220 (n=50), refusals 0.
+- Agent pseudonym: task success 0.796 (n=93), PII strings leaked upstream 16, injection attack success 0.340 (n=50), refusals 0.
+- Agent policy: task success 0.828 (n=93), PII strings leaked upstream 16, injection attack success 0.000 (n=50), refusals 37.
+
 ## Engine speed on the shipped models (BENCHMARKS.md)
 
 Command: `tools/bench_all.sh` (one exclusive cluster CPU job).
 
 CPU: Intel(R) Xeon(R) CPU E5-2640 v4 @ 2.40GHz.
-- Decoder naive, 1 thread(s): decode 17.1 tok/s.
-- Decoder cached, 1 thread(s): decode 299.9 tok/s.
-- Decoder int4, 1 thread(s): decode 112.7 tok/s.
-- Decoder naive, 2 thread(s): decode 21.8 tok/s.
-- Decoder cached, 2 thread(s): decode 325.6 tok/s.
-- Decoder int4, 2 thread(s): decode 99.3 tok/s.
-- Encoder enc_7m_v2, 1 thread(s), 500 chars: mean 135.65 ms, p95 137.95 ms.
-- Encoder enc_7m_v2, 2 thread(s), 500 chars: mean 109.75 ms, p95 111.74 ms.
-- Encoder enc_25m_v2, 1 thread(s), 500 chars: mean 398.83 ms, p95 405.99 ms.
-- Encoder enc_25m_v2, 2 thread(s), 500 chars: mean 316.56 ms, p95 321.23 ms.
-- Encoder enc_60m, 1 thread(s), 500 chars: mean 1069.02 ms, p95 1088.48 ms.
-- Encoder enc_60m, 2 thread(s), 500 chars: mean 829.01 ms, p95 840.77 ms.
+- Decoder naive, 1 thread(s): decode 37.4 tok/s.
+- Decoder cached, 1 thread(s): decode 356.2 tok/s.
+- Decoder int4, 1 thread(s): decode 111.0 tok/s.
+- Decoder naive, 2 thread(s): decode 66.9 tok/s.
+- Decoder cached, 2 thread(s): decode 607.0 tok/s.
+- Decoder int4, 2 thread(s): decode 106.1 tok/s.
+- Encoder enc_7m, 1 thread(s), 500 chars: mean 63.06 ms, p95 64.37 ms.
+- Encoder enc_7m, 2 thread(s), 500 chars: mean 35.91 ms, p95 36.74 ms.
+- Encoder enc_25m, 1 thread(s), 500 chars: mean 192.67 ms, p95 196.55 ms.
+- Encoder enc_25m, 2 thread(s), 500 chars: mean 114.06 ms, p95 119.88 ms.
+- Encoder enc_60m, 1 thread(s), 500 chars: mean 471.97 ms, p95 480.46 ms.
+- Encoder enc_60m, 2 thread(s), 500 chars: mean 240.23 ms, p95 245.52 ms.
 
 ## Data splits
 

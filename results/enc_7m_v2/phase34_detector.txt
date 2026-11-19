@@ -1,0 +1,1 @@
+detector: enc_7m_v2, thresholds: configs/thresholds/enc_7m_v2.json

@@ -86,21 +86,22 @@ def main():
         L += ["## Encoder (/tag: tokenize + forward + decode)", "",
               "| Model | Threads | Chars | Tokens | Engine mean ms | p50 | p95 | PyTorch eager mean ms (forward only) | Speedup |",
               "|---|---|---|---|---|---|---|---|---|"]
+        ratios = []
         for r in enc:
             e = r["engine"]
             p = pte.get((r["name"], int(e["threads"] or 0)))
             pm = next((x["mean_ms"] for x in (p or {}).get("lengths", []) if x["chars"] == e["chars"]), None)
+            if pm:
+                ratios.append(pm / e["mean_ms"])
             speed = f"{pm / e['mean_ms']:.2f}x" if pm else "n/a"
             L.append(f"| {r['name']} | {e['threads']} | {e['chars']} | {e['tokens']} | {f(e['mean_ms'], 2)} | "
                      f"{f(e['p50_ms'], 2)} | {f(e['p95_ms'], 2)} | {f(pm, 2)} | {speed} |")
         L += ["", "Engine time includes tokenization and span decoding; the PyTorch column is the "
               "forward pass and softmax only, on at most 512 tokens (the 2,000-character input is "
-              "586 tokens, which the engine processes in two overlapping windows). Even so, the "
-              "engine's encoder is slower than PyTorch eager: its `linear()` computes a whole-sequence "
-              "projection as independent row-by-row dot products, while PyTorch calls a blocked, "
-              "cache-tiled GEMM (MKL). That is fine for decoding (one row at a time, where the engine "
-              "wins with its KV cache) and is the next optimisation for the encoder (a tiled GEMM in "
-              "engine/src/matmul.cpp, behind the same parity gate).", ""]
+              "586 tokens, which the engine processes in two overlapping windows). The engine's "
+              "multi-row `linear()` uses a register-tiled AVX2 kernel (3 input rows x 4 outputs per "
+              "tile, engine/src/matmul.cpp); PyTorch calls a blocked, cache-tiled GEMM (MKL)."]
+        L.append("")
     t = next((r for r in rows if r["kind"] == "tag_load"), None)
     if t:
         res = t["result"]

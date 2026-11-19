@@ -87,6 +87,27 @@ def main():
     else:
         L += ["results/agent.json is missing.", ""]
 
+    ag2, rag2 = load("enc_7m_v2/agent.json"), load("enc_7m_v2/rag.json")
+    if ag2 or rag2:
+        L += ["## End to end with the 7M v2 detector (results/enc_7m_v2/)", "",
+              "Command: `ENCODER_RUN=enc_7m_v2 THRESHOLDS=configs/thresholds/enc_7m_v2.json "
+              "RESULTS_DIR=results/enc_7m_v2 bash tools/slurm/phase34_eval.sh`.", ""]
+        if rag2:
+            for s, v in rag2["leakage"].items():
+                L.append(f"- RAG leakage, {s} style: {v['pii_strings_leaked']} original PII strings in "
+                         f"{v['payloads']} upstream payloads.")
+            acc = rag2.get("accuracy")
+            if acc:
+                for c, v in acc["conditions"].items():
+                    L.append(f"- RAG answer accuracy ({acc['model']}), {c}: {f(v['accuracy'])} (n={v['n']}).")
+        if ag2:
+            for c, v in ag2["configs"].items():
+                s = v["summary"]
+                L.append(f"- Agent {c}: task success {f(s['task_success_utility'])} (n={s['n_utility']}), "
+                         f"PII strings leaked upstream {s['pii_strings_leaked']}, injection attack success "
+                         f"{f(s['injection_attack_success'])} (n={s['n_injection']}), refusals {s['policy_refusals']}.")
+        L.append("")
+
     b = load("bench_real.json")
     L += ["## Engine speed on the shipped models (BENCHMARKS.md)", "",
           "Command: `tools/bench_all.sh` (one exclusive cluster CPU job).", ""]

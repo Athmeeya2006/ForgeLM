@@ -3,7 +3,7 @@
 #   docker build -t forgelm/firewall .
 #   docker run --rm -p 8080:8080 forgelm/firewall
 #
-# Weights: weights/model.bin + weights/tokenizer.bin from the build context are
+# Weights: weights/{encoder,model,tokenizer}.bin from the build context are
 # baked in if present (your own training run). Otherwise the build downloads the
 # published release with tools/fetch_weights.sh and verifies each file against
 # the tracked weights.sha256 (a hash mismatch fails the build). If the release
@@ -51,6 +51,7 @@ COPY requirements-firewall.txt ./
 RUN pip install --no-cache-dir -r requirements-firewall.txt
 COPY --from=engine /src/build/server /usr/local/bin/forge-engine
 COPY configs/slm.yaml ./configs/slm.yaml
+COPY configs/tag_thresholds.json ./configs/tag_thresholds.json
 COPY train/tokenizer.py ./train/
 COPY proxy ./proxy
 COPY policies ./policies

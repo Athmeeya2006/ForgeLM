@@ -1,0 +1,2 @@
+{"step": 0, "planner": {"tool": "query_records", "args": {"sql": "SELECT SUM(amount) FROM orders WHERE customer_id = (SELECT id FROM customers WHERE name = 'Nisha Nisha Joshi')"}}, "local_args_sha256": {"sql": "8c32039e8aaa39ce"}, "restored": [["sql", "NAME"], ["sql", "NAME"]], "blocked": null, "ok": true}
+{"step": 1, "planner": {"answer": "It seems there was no amount found for the orders placed by Nisha Nisha Joshi. This could mean that either she hasn't placed any orders or the data might be missing. Please check the details and try again."}}

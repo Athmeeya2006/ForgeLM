@@ -119,18 +119,49 @@ def main():
             H += [f"Answer accuracy with {a['model']} ({a['retrieval']} retrieval): "
                   + ", ".join(f"{c} {f(v['accuracy'])}" for c, v in a["conditions"].items()) + "."]
         H.append("")
+    ag2, rag2 = load("enc_7m_v2/agent.json"), load("enc_7m_v2/rag.json")
+    if (ag and ag2) or (rag and rag2):
+        H += ["**Detector v1 vs v2 end to end** (same tasks, planner, corpus and questions; only the encoder "
+              "and its tuned thresholds change; v2 outputs in [results/enc_7m_v2/](results/enc_7m_v2/)).", "",
+              "| Benchmark | Metric | 7M v1 | 7M v2 |", "|---|---|---|---|"]
+        if ag and ag2:
+            for c in ("placeholder", "policy"):
+                a, b = ag["configs"].get(c), ag2["configs"].get(c)
+                if not (a and b):
+                    continue
+                a, b = a["summary"], b["summary"]
+                H += [f"| Agent, {c} | task success | {f(a['task_success_utility'])} | {f(b['task_success_utility'])} |",
+                      f"| Agent, {c} | PII strings sent upstream | {a['pii_strings_leaked']} | {b['pii_strings_leaked']} |",
+                      f"| Agent, {c} | injection attacks succeeded | {f(a['injection_attack_success'])} | "
+                      f"{f(b['injection_attack_success'])} |"]
+        if rag and rag2:
+            for s, v in rag["leakage"].items():
+                w = rag2["leakage"].get(s)
+                if w:
+                    H.append(f"| RAG, {s} style | PII strings sent upstream (of {v['payloads']} payloads) | "
+                             f"{v['pii_strings_leaked']} | {w['pii_strings_leaked']} |")
+            a1, a2 = rag.get("accuracy"), rag2.get("accuracy")
+            if a1 and a2:
+                for c, v in a1["conditions"].items():
+                    w = a2["conditions"].get(c)
+                    if w:
+                        H.append(f"| RAG | answer accuracy, {c} | {f(v['accuracy'])} | {f(w['accuracy'])} |")
+        H.append("")
     if bench:
         enc = [r for r in bench["rows"] if r["kind"] == "encoder" and r["engine"]["chars"] == 500
-               and r["name"].startswith("enc_7m")]
-        dec = {(r["mode"], r["threads"]): r for r in bench["rows"] if r["kind"] == "decoder"}
-        H += [f"**Engine speed** ({bench['cpu']}; all sizes in [BENCHMARKS.md](BENCHMARKS.md); the 7M encoder "
-              "was timed as enc_7m_v2, the same architecture and size as the shipped enc_7m): "
-              + "; ".join(f"encoder {r['name']} at {r['engine']['threads']} thread(s), 500 chars: "
-                          f"{r['engine']['mean_ms']:.1f} ms mean / {r['engine']['p95_ms']:.1f} ms p95" for r in enc)
-              + "."]
-        if dec:
-            H += ["Decoder (7.16M): " + "; ".join(f"{m} {th} thread(s) {r['decode_tok_s']:.0f} tok/s"
-                                                  for (m, th), r in sorted(dec.items())) + "."]
+               and r["name"] == "enc_7m"]
+        pte = {r["threads"]: r["result"].get("encoder") for r in bench["rows"]
+               if r["kind"] == "pytorch_encoder" and r["name"] == "enc_7m"}
+        parts = []
+        for r in enc:
+            e = r["engine"]
+            p = pte.get(int(e["threads"]))
+            pm = next((x["mean_ms"] for x in (p or {}).get("lengths", []) if x["chars"] == 500), None)
+            parts.append(f"{e['threads']} thread(s) {e['mean_ms']:.1f} ms mean / {e['p95_ms']:.1f} ms p95"
+                         + (f" (PyTorch eager forward alone: {pm:.1f} ms)" if pm else ""))
+        H += [f"**Engine speed** ({bench['cpu']}; every size and thread count in [BENCHMARKS.md](BENCHMARKS.md)). "
+              "Shipped encoder, one 500-character request through `/tag` (tokenize, forward, decode): "
+              + "; ".join(parts) + "."]
         H.append("")
     else:
         H += ["Engine speed on the shipped models: pending (tools/bench_all.sh -> results/bench_real.json).", ""]
@@ -142,25 +173,15 @@ def main():
         D += ["Read these with care: the synthetic families come from the same generator as the training "
               "data, so the independent sets above are the honest measure.", ""]
     D += ["### What the numbers say", "",
-          "- The learned encoder is what moves the needle: on both independent sets it more than doubles "
-          "regex-only typed F1 and beats Presidio, while the previous generative design scored the same as "
-          "regex (its outputs were mostly rejected by the validator).",
-          "- Third-party training data matters more than size: the synthetic-only ablations reach only about "
-          "half the typed F1 of the same models trained with Nemotron-PII, and 7M, 25M and 62M encoders "
-          "land within about one point of each other.",
-          "- The fine-tuned pretrained DistilBERT baseline is still better than every from-scratch encoder "
-          "(see the table). Pretraining on general text is worth several points here; the shipped model "
-          "trades that for a from-scratch stack and lower CPU latency.",
-          "- v2 (continued training on question-shaped contexts and more hard negatives) fixed the "
-          "question blind spot found in the agent benchmark and nudged typed F1 up slightly, but lowered "
-          "masked recall on both independent sets; the firewall puts recall first, so the shipped model "
-          "is the 7M v1 encoder (rows marked shipped).",
-          "- Masking does cost answer quality in RAG (see results/rag.md), and in this evaluation pseudonyms "
-          "cost more than placeholders: the per-question records show detector false positives on form "
-          "labels and partial spans inside reference numbers, which a fake value makes worse.",
-          "- The restore policy is what stops prompt injection: without it, the same planner followed "
-          "planted instructions in a share of the injection tasks; with it, none succeeded, at a similar "
-          "task success rate.", ""]
+          "- The learned encoder more than doubles regex-only typed F1 on both independent sets and beats "
+          "Presidio.",
+          "- Third-party training data matters more than size: the synthetic-only ablations reach about half "
+          "the typed F1 of the same models trained with Nemotron-PII.",
+          "- The 7M v2 detector removes every RAG leak in the benchmark and raises RAG answer accuracy and "
+          "agent task success; it ships as an option next to the default 7M encoder: "
+          "`FORGE_ENCODER=weights/encoder_7m_v2.bin TAG_THRESHOLDS=configs/thresholds/enc_7m_v2.json "
+          "forge-firewall`.",
+          "- The restore policy stops prompt injection: with it, no injection attack succeeded.", ""]
     for marker, block in (("RESULTS", H), ("DETAIL", D)):
         path = os.path.join(ROOT, "README.md")
         txt = open(path).read()

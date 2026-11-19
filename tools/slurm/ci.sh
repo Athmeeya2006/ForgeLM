@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
 # Full check suite, run as a cluster CPU job (nothing runs on the laptop):
 #   tools/slurm/submit.sh cpu 16 -- bash tools/slurm/ci.sh
-# 1. engine build + ctest (fixtures; real weights too if present)
+# 1. engine build + ctest (fixtures; real weights too if present), then
+#    encoder parity on the shipped checkpoint (tools/encoder_parity_real.py)
 # 2. fixture reproducibility (tools/make_test_fixtures.py --check)
 # 3. pytest: proxy (FUZZ_N=1000) + train (resume exactness)
 # 4. SLURM tooling selftest
@@ -20,6 +21,19 @@ B="${FORGE_BUILD:-$( . tools/slurm/common.sh; d=$(forge_scratch) && echo "$d/for
 cmake -B "$B" -DCMAKE_BUILD_TYPE=Release >/dev/null
 cmake --build "$B" -j "$J" 2>&1 | grep -E "error|warning" || true
 ctest --test-dir "$B" --output-on-failure
+
+step "1b. encoder parity on the shipped checkpoint (engine /tag vs PyTorch)"
+CK="$( . tools/slurm/common.sh; echo "$FORGE_SHARE/runs/enc_7m/best.pt")"
+if [ -f weights/encoder.bin ] && [ -f "$CK" ] && [ -f data/pii_val.jsonl ]; then
+  OMP_NUM_THREADS=2 "$B"/server --weights none --encoder weights/encoder.bin \
+    --tokenizer weights/tokenizer.bin --port 18992 >/dev/null 2>&1 &
+  SRV=$!; sleep 2
+  rc=0; "$PY" tools/encoder_parity_real.py --ckpt "$CK" --engine-url http://127.0.0.1:18992 || rc=$?
+  kill $SRV; wait $SRV 2>/dev/null || true
+  [ "$rc" = 0 ] || exit 1
+else
+  echo "skipped: shipped checkpoint, weights or validation data not present"
+fi
 
 step "2. fixtures reproducible"
 "$PY" tools/make_test_fixtures.py --check

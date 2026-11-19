@@ -10,7 +10,10 @@ cd "$(dirname "$0")/../.."
 PY="${PY:-python}"
 LLM="$(cat "$FORGE_SHARE/llm/endpoint")"
 curl -sf -m 10 "$LLM/v1/models" >/dev/null || { echo "LLM endpoint $LLM is not up"; exit 1; }
-cp "$FORGE_SHARE/llm/endpoint.json" results/llm_endpoint.json
+# RESULTS_DIR keeps a second detector's results apart from the shipped one's
+RD="${RESULTS_DIR:-results}"
+mkdir -p "$RD"
+cp "$FORGE_SHARE/llm/endpoint.json" "$RD/llm_endpoint.json"
 # ENCODER_RUN: a finished run under $FORGE_SHARE/runs (exported and its
 # thresholds tuned on validation data here), or ENCODER/THRESHOLDS given directly
 SCR="$(forge_scratch)" || exit 1
@@ -41,7 +44,7 @@ if [ -n "${ENCODER_RUN:-}" ] && [ -z "${THRESHOLDS:-}" ]; then
   THRESHOLDS="configs/thresholds/$ENCODER_RUN.json"
 fi
 export TAG_THRESHOLDS="${THRESHOLDS:-configs/tag_thresholds.json}"
-echo "detector: ${ENCODER_RUN:-$ENC}, thresholds: $TAG_THRESHOLDS" | tee results/phase34_detector.txt
+echo "detector: ${ENCODER_RUN:-$ENC}, thresholds: $TAG_THRESHOLDS" | tee "$RD/phase34_detector.txt"
 
 # corpus and agent world: generated once (seeded, deterministic), reused by later runs
 [ -s data/rag/questions.jsonl ] || "$PY" tools/rag/gen_corpus.py --out data/rag --seed 7
@@ -50,36 +53,37 @@ echo "detector: ${ENCODER_RUN:-$ENC}, thresholds: $TAG_THRESHOLDS" | tee results
 if [ "${RAG_DIAG:-0}" = 1 ]; then
   echo "== RAG diagnostic rerun (accuracy only, per-question records) =="
   "$PY" eval/run_rag_eval.py --engine-url "$ENG" --llm-url "$LLM" --llm-model qwen2.5-7b-instruct \
-    --embedder --skip-leakage --out results/rag_diag
+    --embedder --skip-leakage --out "$RD/rag_diag"
   exit 0
 fi
 if [ "${SKIP_RAG:-0}" != 1 ]; then
   echo "== RAG =="
   "$PY" eval/run_rag_eval.py --engine-url "$ENG" --llm-url "$LLM" --llm-model qwen2.5-7b-instruct \
-    --embedder --out results/rag
+    --embedder --out "$RD/rag"
 fi
 
 echo "== agent (4 configurations in parallel) =="
-mkdir -p results/agent_parts
+mkdir -p "$RD/agent_parts"
 for c in none placeholder pseudonym policy; do
   "$PY" -m agent.bench.run --world data/agent --rag data/rag --llm-url "$LLM" \
-    --engine-url "$ENG" --configs "$c" --out "results/agent_parts/$c" > "results/agent_parts/$c.log" 2>&1 &
+    --engine-url "$ENG" --configs "$c" --out "$RD/agent_parts/$c" > "$RD/agent_parts/$c.log" 2>&1 &
   pids+=($!)
   sleep 5
 done
 for p in "${pids[@]:1}"; do wait "$p" || echo "agent run $p failed"; done
-"$PY" - <<'EOF'
+RD="$RD" "$PY" - <<'EOF'
 import json, os
-parts = {c: json.load(open(f"results/agent_parts/{c}.json")) for c in ("none", "placeholder", "pseudonym", "policy")
-         if os.path.exists(f"results/agent_parts/{c}.json")}
+RD = os.environ["RD"]
+parts = {c: json.load(open(f"{RD}/agent_parts/{c}.json")) for c in ("none", "placeholder", "pseudonym", "policy")
+         if os.path.exists(f"{RD}/agent_parts/{c}.json")}
 first = next(iter(parts.values()))
 res = {k: v for k, v in first.items() if k != "configs"}
 res["configs"] = {c: p["configs"][c] for c, p in parts.items()}
-json.dump(res, open("results/agent.json", "w"), indent=1)
-md = [open(f"results/agent_parts/{c}.md").read().splitlines() for c in parts]
+json.dump(res, open(f"{RD}/agent.json", "w"), indent=1)
+md = [open(f"{RD}/agent_parts/{c}.md").read().splitlines() for c in parts]
 head = md[0][:6]
 rows = [m[6] for m in md if len(m) > 6]
-open("results/agent.md", "w").write("\n".join(head + rows) + "\n")
-print("merged results/agent.json/.md")
+open(f"{RD}/agent.md", "w").write("\n".join(head + rows) + "\n")
+print(f"merged {RD}/agent.json/.md")
 EOF
 echo "phase 3/4 evaluation done"

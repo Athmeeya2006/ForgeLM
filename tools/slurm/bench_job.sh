@@ -11,7 +11,7 @@ W="$SCR/forge_bench_${SLURM_JOB_ID:-$$}"
 mkdir -p "$W"
 trap 'rm -rf "$W"' EXIT
 ENCODERS=""; ENCODER_CKPTS=""
-for n in ${BENCH_RUNS:-enc_7m_v2 enc_25m_v2 enc_60m}; do
+for n in ${BENCH_RUNS:-enc_7m enc_25m enc_60m}; do
   "$PY" train/encoder.py export --ckpt "$FORGE_SHARE/runs/$n/best.pt" --out "$W/$n.bin" >/dev/null
   ENCODERS="$ENCODERS $n=$W/$n.bin"
   ENCODER_CKPTS="$ENCODER_CKPTS $n=$FORGE_SHARE/runs/$n/best.pt"

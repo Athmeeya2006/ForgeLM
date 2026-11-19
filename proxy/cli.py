@@ -158,6 +158,16 @@ def _find_engine():
     return None
 
 
+def engine_command(binary, encoder, weights, tokenizer, port):
+    """forge-engine argv: the encoder (/tag, the shipped detector) when its file
+    exists, the generative decoder only when its file exists ("none" otherwise)."""
+    cmd = [binary, "--weights", weights if os.path.exists(weights) else "none",
+           "--tokenizer", tokenizer, "--port", str(port)]
+    if os.path.exists(encoder):
+        cmd += ["--encoder", encoder]
+    return cmd
+
+
 def main_serve(argv=None) -> int:
     ap = argparse.ArgumentParser(prog="forge-firewall",
                                  description="Run the ForgeLM privacy firewall.")
@@ -169,7 +179,12 @@ def main_serve(argv=None) -> int:
                     help="use an already running forge-engine")
     ap.add_argument("--engine-port", type=int,
                     default=int(os.environ.get("FORGE_ENGINE_PORT", "8081")))
-    ap.add_argument("--weights", default=os.path.join(_ROOT, "weights", "model.bin"))
+    ap.add_argument("--encoder",
+                    default=os.environ.get("FORGE_ENCODER",
+                                           os.path.join(_ROOT, "weights", "encoder.bin")),
+                    help="PII encoder (FLE1) served at /tag: the shipped detector")
+    ap.add_argument("--weights", default=os.path.join(_ROOT, "weights", "model.bin"),
+                    help="previous generative decoder (optional, TIER3_MODE=generate)")
     ap.add_argument("--tokenizer",
                     default=os.path.join(_ROOT, "weights", "tokenizer.bin"))
     ap.add_argument("--no-engine", action="store_true",
@@ -184,14 +199,20 @@ def main_serve(argv=None) -> int:
         os.environ["ENGINE_URL"] = args.engine_url
     elif not args.no_engine:
         binary = _find_engine()
-        if binary and os.path.exists(args.weights) and os.path.exists(args.tokenizer):
+        have_enc = os.path.exists(args.encoder)
+        have_dec = os.path.exists(args.weights)
+        if binary and (have_enc or have_dec) and os.path.exists(args.tokenizer):
             # 4 OpenMP threads measured fastest on a 6P+4E laptop CPU
             # (BENCHMARKS.md); more threads spill onto E-cores / SMT siblings
             env = dict(os.environ)
             env.setdefault("OMP_NUM_THREADS", "4")
+            cmd = engine_command(binary, args.encoder, args.weights,
+                                 args.tokenizer, args.engine_port)
+            if not have_enc:
+                print("forge-firewall: no encoder at " + args.encoder + "; Tier 3 "
+                      "falls back to the generative decoder", file=sys.stderr)
             proc = subprocess.Popen(
-                [binary, "--weights", args.weights, "--tokenizer",
-                 args.tokenizer, "--port", str(args.engine_port)],
+                cmd,
                 stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL, env=env,
                 preexec_fn=_die_with_parent)
             os.environ["ENGINE_URL"] = f"http://127.0.0.1:{args.engine_port}"
